@@ -45,3 +45,15 @@ Lisensi tiap engine bisa berbeda — cek file `LICENSE`/`COPYING` di repositorin
 ulang engine (mis. dalam paket sendiri), patuhi lisensinya.
 
 File engine **tidak** ikut ke repositori Git (terlalu besar); hanya README ini yang di-commit.
+
+## Catatan Lc0 / Maia
+
+- Lc0 butuh **file jaringan** (mis. `*.pb.gz`) di folder yang sama dengan `lc0.exe`. Tanpa itu Lc0
+  bisa dijalankan tetapi gagal menganalisis — Chess Coach menampilkan pesan galatnya di
+  Pengaturan → Engine. Jaringan yang disarankan: https://lczero.org/play/networks/bestnets/
+- Pilih build yang cocok: NVIDIA → `cuda`/`cudnn`, AMD/Intel → `onnx-dml`, tanpa GPU → `cpu`
+  (lambat; analisis dibatasi waktu agar aplikasi tetap responsif).
+- Lc0 tidak punya pengaturan *Skill Level*; di tab Main kekuatannya dibatasi lewat jumlah node.
+- Kalau engine macet atau berhenti, Chess Coach menghentikan pencarian, memulai ulang engine, dan
+  kamu bisa langsung beralih ke engine lain tanpa menutup aplikasi.
+

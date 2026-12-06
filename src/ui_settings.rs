@@ -101,16 +101,15 @@ impl App {
                     if ui.button("+ Tambah engine…").on_hover_text("Pilih file engine UCI (.exe). Engine diuji dulu sebelum ditambahkan.").clicked() {
                         if let Some(p) = rfd::FileDialog::new().pick_file() {
                             let path = p.to_string_lossy().to_string();
-                            match Engine::start(&path) {
-                                Ok(e) => {
+                            match Engine::probe(&path) {
+                                Ok(name) => {
                                     if !self.settings.engines.iter().any(|x| x.path == path) {
-                                        self.settings.engines.push(crate::app::EngineEntry { name: e.name.clone(), path: path.clone() });
+                                        self.settings.engines.push(crate::app::EngineEntry { name: name.clone(), path: path.clone() });
                                     }
-                                    self.engine_error.clear();
-                                    self.engine_name = format!("{} ditambahkan ✓", e.name);
+                                    self.engine_msg = format!("{} ditambahkan. Pilih tombol bulat di kiri untuk memakainya.", name);
                                     self.settings.save();
                                 }
-                                Err(err) => self.engine_error = format!("Bukan engine UCI yang bisa dipakai: {}", err),
+                                Err(err) => self.engine_msg = format!("Bukan engine UCI yang bisa dipakai: {}", err),
                             }
                         }
                     }
@@ -120,8 +119,8 @@ impl App {
                             if self.settings.engines.iter().any(|x| x.path == path) {
                                 continue;
                             }
-                            if let Ok(e) = Engine::start(&path) {
-                                self.settings.engines.push(crate::app::EngineEntry { name: e.name.clone(), path });
+                            if let Ok(name) = Engine::probe(&path) {
+                                self.settings.engines.push(crate::app::EngineEntry { name, path });
                                 added += 1;
                             }
                         }
@@ -130,18 +129,16 @@ impl App {
                                 self.settings.engine_path = p;
                             }
                         }
-                        self.engine_error.clear();
-                        self.engine_name = if added == 0 { "Tidak ada engine baru di folder engines.".into() } else { format!("{} engine baru ditambahkan.", added) };
+                        self.engine_msg = if added == 0 { "Tidak ada engine baru di folder engines.".into() } else { format!("{} engine baru ditambahkan.", added) };
                         self.settings.save();
                     }
-                    if ui.button("Tes engine aktif").clicked() {
-                        match Engine::start(&self.settings.engine_path) {
-                            Ok(e) => {
-                                self.engine_error.clear();
-                                self.engine_name = format!("{} ✓", e.name);
-                            }
-                            Err(err) => self.engine_error = err,
-                        }
+                    if ui
+                        .button("Tes & mulai ulang engine")
+                        .on_hover_text("Menjalankan ulang engine aktif lalu menguji satu analisis singkat")
+                        .clicked()
+                    {
+                        self.engine_msg = "Menguji engine…".into();
+                        self.restart_engine();
                     }
                 });
                 egui::CollapsingHeader::new("Unduh engine open source populer").id_salt("popular_engines").show(ui, |ui| {
@@ -163,11 +160,33 @@ impl App {
                     self.settings.save();
                     self.restart_engine();
                 }
+                ui.add_space(6.0);
                 if !self.engine_error.is_empty() {
-                    ui.colored_label(crate::theme::danger(), &self.engine_error);
-                } else if !self.engine_name.is_empty() {
-                    ui.colored_label(crate::theme::accent(), format!("Terhubung: {}", self.engine_name));
+                    crate::theme::callout(ui, crate::theme::danger(), |ui| {
+                        ui.label(crate::theme::caps("Engine bermasalah").color(crate::theme::danger()));
+                        ui.label(&self.engine_error);
+                        let p = self.settings.engine_path.to_lowercase();
+                        if p.contains("lc0") || p.contains("leela") || self.engine_name.to_lowercase().contains("lc0") {
+                            ui.label(crate::theme::small("Lc0 butuh file jaringan (weights, mis. .pb.gz) di folder yang sama dengan lc0.exe, dan backend yang cocok dengan kartu grafismu (NVIDIA: build cuda/cudnn; AMD/Intel: onnx-dml; tanpa GPU: build cpu). Unduh jaringan di lczero.org → Networks."));
+                            ui.hyperlink_to("Daftar jaringan Lc0 yang disarankan", "https://lczero.org/play/networks/bestnets/");
+                        }
+                        ui.label(crate::theme::small("Engine lain tetap bisa dipakai: pilih tombol bulat di kiri nama engine."));
+                    });
+                } else if self.engine_name.is_empty() {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(crate::theme::sub("Memuat engine… (engine jaringan saraf seperti Lc0 bisa butuh beberapa detik)"));
+                    });
+                } else {
+                    ui.colored_label(crate::theme::accent(), format!("✔ Terhubung & teruji: {}", self.engine_name));
+                    if !self.engine_can_limit {
+                        ui.label(crate::theme::small("Engine ini tidak punya pengaturan level; di tab Main kekuatannya dibatasi lewat jumlah node."));
+                    }
                 }
+                if !self.engine_msg.is_empty() && self.engine_msg != "Menguji engine…" {
+                    ui.label(crate::theme::small(&self.engine_msg));
+                }
+                ui.label(crate::theme::small("Threads & Hash berlaku setelah engine dimulai ulang (tombol Tes & mulai ulang engine)."));
                 ui.add(egui::Slider::new(&mut self.settings.threads, 1..=32).text("Threads"));
                 ui.add(egui::Slider::new(&mut self.settings.hash_mb, 16..=2048).logarithmic(true).text("Hash (MB)"));
 

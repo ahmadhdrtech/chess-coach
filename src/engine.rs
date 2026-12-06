@@ -123,13 +123,27 @@ impl Limit {
     }
 }
 
+/// Penanda baris stderr di kanal output engine (dipakai untuk diagnosis, bukan protokol UCI).
+const STDERR: &str = "\u{1}stderr ";
+
 pub struct Engine {
     child: Child,
     stdin: ChildStdin,
     rx: Receiver<String>,
     pub name: String,
     multipv: u32,
+    /// Baris `option name ...` dari engine (untuk cek kemampuan, mis. Skill Level)
+    options: Vec<String>,
+    /// Engine tidak lagi sinkron (tidak menjawab `stop`); harus dimulai ulang.
+    pub broken: bool,
+    /// Beberapa pesan terakhir dari stderr / baris `error` (untuk pesan galat yang jelas)
+    recent_err: Vec<String>,
+    /// Batas node per langkah (meniru level kekuatan pada engine tanpa Skill Level, mis. Lc0)
+    pub nodes_cap: Option<u64>,
 }
+
+/// Hasil pencarian: baris output sampai `bestmove`, atau None bila disela.
+pub type SearchOut = Option<Vec<String>>;
 
 impl Engine {
     pub fn start(path: &str) -> Result<Engine, String> {
@@ -139,7 +153,7 @@ impl Engine {
         let mut cmd = Command::new(path);
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         if let Some(dir) = std::path::Path::new(path).parent() {
             if dir.is_dir() {
                 cmd.current_dir(dir);
@@ -156,7 +170,25 @@ impl Engine {
             .map_err(|e| format!("Gagal menjalankan engine '{}': {}", path, e))?;
         let stdin = child.stdin.take().ok_or("stdin engine tidak tersedia")?;
         let stdout = child.stdout.take().ok_or("stdout engine tidak tersedia")?;
+        let stderr = child.stderr.take();
         let (tx, rx): (Sender<String>, Receiver<String>) = mpsc::channel();
+        // stderr harus terus dibaca: bila pipanya penuh, engine (mis. Lc0 yang banyak menulis log)
+        // akan macet menunggu.
+        if let Some(err) = stderr {
+            let tx2 = tx.clone();
+            thread::spawn(move || {
+                for line in BufReader::new(err).lines() {
+                    match line {
+                        Ok(l) => {
+                            if tx2.send(format!("{}{}", STDERR, l)).is_err() {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+        }
         thread::spawn(move || {
             let reader = BufReader::new(stdout);
             for line in reader.lines() {
@@ -176,23 +208,145 @@ impl Engine {
             rx,
             name: String::from("UCI engine"),
             multipv: 1,
+            options: Vec::new(),
+            broken: false,
+            recent_err: Vec::new(),
+            nodes_cap: None,
         };
-        eng.send("uci")?;
-        let lines = eng.wait_for("uciok", Duration::from_secs(15))?;
-        for l in &lines {
-            if let Some(n) = l.strip_prefix("id name ") {
-                eng.name = n.trim().to_string();
-            }
-        }
-        eng.ready()?;
+        eng.handshake()?;
+        // Engine jaringan saraf (Lc0) memuat bobot jaringan saat isready pertama — bisa lama.
+        eng.send("isready")?;
+        eng.wait_for("readyok", Duration::from_secs(120))?;
         Ok(eng)
     }
 
+    /// Hanya uji jabat tangan UCI (cepat; tanpa memuat jaringan). Untuk menambah engine ke daftar.
+    pub fn probe(path: &str) -> Result<String, String> {
+        if path.trim().is_empty() {
+            return Err("Path engine belum diisi.".into());
+        }
+        let mut cmd = Command::new(path);
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        if let Some(dir) = std::path::Path::new(path).parent() {
+            if dir.is_dir() {
+                cmd.current_dir(dir);
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut child = cmd.spawn().map_err(|e| format!("Gagal menjalankan '{}': {}", path, e))?;
+        let mut stdin = child.stdin.take().ok_or("stdin engine tidak tersedia")?;
+        let stdout = child.stdout.take().ok_or("stdout engine tidak tersedia")?;
+        let (tx, rx) = mpsc::channel::<String>();
+        thread::spawn(move || {
+            for l in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if tx.send(l).is_err() {
+                    break;
+                }
+            }
+        });
+        let _ = writeln!(stdin, "uci");
+        let _ = stdin.flush();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut name = String::new();
+        let mut ok = false;
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            match rx.recv_timeout(left) {
+                Ok(l) => {
+                    if let Some(n) = l.strip_prefix("id name ") {
+                        name = n.trim().to_string();
+                    }
+                    if l.starts_with("uciok") {
+                        ok = true;
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = writeln!(stdin, "quit");
+        let _ = stdin.flush();
+        thread::sleep(Duration::from_millis(150));
+        let _ = child.kill();
+        let _ = child.wait();
+        if ok {
+            Ok(if name.is_empty() { "UCI engine".into() } else { name })
+        } else {
+            Err("Program ini tidak menjawab protokol UCI (bukan engine catur?).".into())
+        }
+    }
+
+    fn handshake(&mut self) -> Result<(), String> {
+        self.send("uci")?;
+        let lines = self.wait_for("uciok", Duration::from_secs(15))?;
+        for l in &lines {
+            if let Some(n) = l.strip_prefix("id name ") {
+                self.name = n.trim().to_string();
+            } else if l.starts_with("option name ") {
+                self.options.push(l.clone());
+            }
+        }
+        Ok(())
+    }
+
+    /// Apakah engine punya opsi UCI ini (tidak peka huruf besar/kecil)?
+    pub fn has_option(&self, name: &str) -> bool {
+        self.option_line(name).is_some()
+    }
+
+    fn option_line(&self, name: &str) -> Option<&String> {
+        let n = name.to_lowercase();
+        self.options.iter().find(|l| {
+            let rest = &l["option name ".len()..];
+            let lname = rest.split(" type ").next().unwrap_or("").trim().to_lowercase();
+            lname == n
+        })
+    }
+
+    /// Nilai min/max opsi spin (mis. UCI_Elo).
+    pub fn option_range(&self, name: &str) -> Option<(i64, i64)> {
+        let l = self.option_line(name)?;
+        let w: Vec<&str> = l.split_whitespace().collect();
+        let get = |k: &str| w.iter().position(|x| *x == k).and_then(|i| w.get(i + 1)).and_then(|v| v.parse().ok());
+        Some((get("min")?, get("max")?))
+    }
+
+    /// Pesan galat terakhir dari engine (stderr / baris `error`), bila ada.
+    pub fn last_error(&self) -> Option<String> {
+        if self.recent_err.is_empty() {
+            None
+        } else {
+            Some(self.recent_err.join(" · "))
+        }
+    }
+
+    fn note_err(&mut self, l: &str) {
+        let l = l.trim();
+        if l.is_empty() {
+            return;
+        }
+        self.recent_err.push(l.chars().take(200).collect());
+        if self.recent_err.len() > 3 {
+            self.recent_err.remove(0);
+        }
+    }
+
+    fn err_msg(&self, base: &str) -> String {
+        match self.last_error() {
+            Some(e) => format!("{} ({}). Pesan engine: {}", base, self.name, e),
+            None => format!("{} ({}).", base, self.name),
+        }
+    }
+
     fn send(&mut self, cmd: &str) -> Result<(), String> {
-        writeln!(self.stdin, "{}", cmd).map_err(|e| format!("Engine tidak merespons: {}", e))?;
-        self.stdin
-            .flush()
-            .map_err(|e| format!("Engine tidak merespons: {}", e))
+        let r = writeln!(self.stdin, "{}", cmd).and_then(|_| self.stdin.flush());
+        r.map_err(|e| {
+            self.broken = true;
+            format!("Engine tidak merespons ({}): {}", self.name, e)
+        })
     }
 
     fn wait_for(&mut self, prefix: &str, timeout: Duration) -> Result<Vec<String>, String> {
@@ -201,10 +355,21 @@ impl Engine {
         loop {
             let now = Instant::now();
             if now >= deadline {
-                return Err(format!("Timeout menunggu '{}' dari engine", prefix));
+                return Err(self.err_msg(&format!("Engine tidak menjawab '{}'", prefix)));
             }
             match self.rx.recv_timeout(deadline - now) {
                 Ok(l) => {
+                    if let Some(e) = l.strip_prefix(STDERR) {
+                        let low = e.to_lowercase();
+                        if low.contains("error") || low.contains("fail") || low.contains("not found") || low.contains("exception") {
+                            self.note_err(e);
+                        }
+                        continue;
+                    }
+                    if let Some(e) = l.strip_prefix("error") {
+                        self.note_err(e);
+                        return Err(self.err_msg("Engine melaporkan galat"));
+                    }
                     let done = l.starts_with(prefix);
                     lines.push(l);
                     if done {
@@ -212,13 +377,20 @@ impl Engine {
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    return Err(format!("Timeout menunggu '{}' dari engine", prefix))
+                    return Err(self.err_msg(&format!("Engine tidak menjawab '{}'", prefix)))
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    return Err("Engine berhenti tiba-tiba".into())
+                    self.broken = true;
+                    return Err(self.err_msg("Engine berhenti tiba-tiba"));
                 }
             }
         }
+    }
+
+    /// isready dengan waktu tunggu panjang (engine jaringan saraf bisa lama memuat).
+    pub fn send_ready(&mut self) -> Result<(), String> {
+        self.send("isready")?;
+        self.wait_for("readyok", Duration::from_secs(120)).map(|_| ())
     }
 
     pub fn ready(&mut self) -> Result<(), String> {
@@ -227,8 +399,73 @@ impl Engine {
             .map(|_| ())
     }
 
+    /// Setel opsi UCI — hanya bila engine memang punya opsi itu.
     pub fn set_option(&mut self, name: &str, value: &str) -> Result<(), String> {
+        if !self.options.is_empty() && !self.has_option(name) {
+            return Ok(());
+        }
         self.send(&format!("setoption name {} value {}", name, value))
+    }
+
+    /// Kirim `go` lalu tunggu `bestmove` dengan pengaman waktu:
+    /// - `soft`: setelah lewat, kirim `stop` dan pakai hasil sejauh ini;
+    /// - bila engine tetap diam 8 detik setelah `stop`, engine ditandai rusak (perlu restart);
+    /// - `interrupt()` → hentikan dan kembalikan None (permintaan lain lebih penting).
+    pub fn run_go(
+        &mut self,
+        go: &str,
+        soft: Duration,
+        mut interrupt: impl FnMut() -> bool,
+    ) -> Result<SearchOut, String> {
+        let go = match self.nodes_cap {
+            Some(n) if !go.contains(" nodes ") && !go.contains("infinite") => format!("{} nodes {}", go, n),
+            _ => go.to_string(),
+        };
+        self.send(&go)?;
+        let start = Instant::now();
+        let mut stopped_at: Option<Instant> = None;
+        let mut lines = Vec::new();
+        loop {
+            if stopped_at.is_none() {
+                if interrupt() {
+                    self.stop_search()?;
+                    return Ok(None);
+                }
+                if start.elapsed() > soft {
+                    self.send("stop")?;
+                    stopped_at = Some(Instant::now());
+                }
+            } else if stopped_at.map(|t| t.elapsed() > Duration::from_secs(8)).unwrap_or(false) {
+                self.broken = true;
+                return Err(self.err_msg("Engine tidak berhenti setelah diminta (mungkin masih memuat jaringan atau macet)"));
+            }
+            match self.rx.recv_timeout(Duration::from_millis(30)) {
+                Ok(l) => {
+                    if let Some(e) = l.strip_prefix(STDERR) {
+                        let low = e.to_lowercase();
+                        if low.contains("error") || low.contains("fail") || low.contains("not found") || low.contains("exception") {
+                            self.note_err(e);
+                        }
+                        continue;
+                    }
+                    if let Some(e) = l.strip_prefix("error") {
+                        self.note_err(e);
+                        // Engine tidak akan mengirim bestmove untuk perintah yang gagal
+                        return Err(self.err_msg("Engine gagal menganalisis"));
+                    }
+                    let done = l.starts_with("bestmove");
+                    lines.push(l);
+                    if done {
+                        return Ok(Some(lines));
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    self.broken = true;
+                    return Err(self.err_msg("Engine berhenti tiba-tiba"));
+                }
+            }
+        }
     }
 
     pub fn new_game(&mut self) -> Result<(), String> {
@@ -246,6 +483,21 @@ impl Engine {
         multipv: u32,
         turn_after: Color,
     ) -> Result<(Vec<PvLine>, Option<String>), String> {
+        self.analyse_with(fen, moves, limit, multipv, turn_after, || false)
+            .map(|r| r.unwrap_or_default())
+    }
+
+    /// Seperti `analyse`, tetapi bisa disela (`interrupt` → Ok(None)).
+    #[allow(clippy::type_complexity)]
+    pub fn analyse_with(
+        &mut self,
+        fen: &str,
+        moves: &[String],
+        limit: Limit,
+        multipv: u32,
+        turn_after: Color,
+        interrupt: impl FnMut() -> bool,
+    ) -> Result<Option<(Vec<PvLine>, Option<String>)>, String> {
         let multipv = multipv.max(1);
         if multipv != self.multipv {
             self.set_option("MultiPV", &multipv.to_string())?;
@@ -257,14 +509,19 @@ impl Engine {
             format!("position fen {} moves {}", fen, moves.join(" "))
         };
         self.send(&pos_cmd)?;
-        self.send(&limit.go())?;
-        let timeout = match limit {
-            Limit::Depth(_) => Duration::from_secs(300),
-            Limit::MoveTime(ms) => Duration::from_millis(ms + 20_000),
-            Limit::DepthTime(_, ms) => Duration::from_millis(ms + 30_000),
-            Limit::Clock { wtime, btime, .. } => Duration::from_millis(wtime.max(btime) + 20_000),
+        // Batas lunak: engine lambat (mis. Lc0 di CPU) dihentikan dan hasilnya tetap dipakai.
+        let soft = match limit {
+            Limit::Depth(_) => Duration::from_secs(45),
+            Limit::MoveTime(ms) => Duration::from_millis(ms + 3_000),
+            Limit::DepthTime(_, ms) => Duration::from_millis(ms + 5_000),
+            Limit::Clock { wtime, btime, .. } => {
+                let own = if turn_after == Color::White { wtime } else { btime };
+                Duration::from_millis(own / 8 + 5_000)
+            }
         };
-        let lines = self.wait_for("bestmove", timeout)?;
+        let Some(lines) = self.run_go(&limit.go(), soft, interrupt)? else {
+            return Ok(None);
+        };
         let mut best: Vec<Option<PvLine>> = vec![None; multipv as usize];
         let mut bestmove = None;
         for l in &lines {
@@ -282,7 +539,7 @@ impl Engine {
                 }
             }
         }
-        Ok((best.into_iter().flatten().collect(), bestmove))
+        Ok(Some((best.into_iter().flatten().collect(), bestmove)))
     }
 }
 
@@ -322,6 +579,18 @@ impl Engine {
         depth: u32,
         turn: Color,
     ) -> Result<PvLine, String> {
+        self.analyse_searchmoves_with(fen, moves, depth, turn, || false)?
+            .ok_or_else(|| "Penjelasan dibatalkan".to_string())
+    }
+
+    pub fn analyse_searchmoves_with(
+        &mut self,
+        fen: &str,
+        moves: &[String],
+        depth: u32,
+        turn: Color,
+        interrupt: impl FnMut() -> bool,
+    ) -> Result<Option<PvLine>, String> {
         if self.multipv != 1 {
             self.set_option("MultiPV", "1")?;
             self.multipv = 1;
@@ -331,20 +600,18 @@ impl Engine {
             .iter()
             .filter(|m| !m.is_empty() && m.as_str() != "*")
             .collect();
-        if moves.is_empty() {
-            self.send(&format!("go depth {}", depth.max(1)))?;
+        let go = if moves.is_empty() {
+            format!("go depth {}", depth.max(1))
         } else {
-            self.send(&format!(
+            format!(
                 "go depth {} searchmoves {}",
                 depth.max(1),
-                moves
-                    .iter()
-                    .map(|m| m.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ))?;
-        }
-        let lines = self.wait_for("bestmove", Duration::from_secs(300))?;
+                moves.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(" ")
+            )
+        };
+        let Some(lines) = self.run_go(&go, Duration::from_secs(25), interrupt)? else {
+            return Ok(None);
+        };
         let mut best = None;
         for l in &lines {
             if l.starts_with("info") {
@@ -353,23 +620,50 @@ impl Engine {
                 }
             }
         }
-        best.ok_or_else(|| "Engine tidak memberi variasi".to_string())
+        best.map(Some).ok_or_else(|| "Engine tidak memberi variasi".to_string())
     }
 
     /// Ambil satu baris output engine (atau None bila belum ada dalam `timeout`).
     pub fn poll_line(&mut self, timeout: Duration) -> Result<Option<String>, String> {
         match self.rx.recv_timeout(timeout) {
-            Ok(l) => Ok(Some(l)),
+            Ok(l) => {
+                if let Some(e) = l.strip_prefix(STDERR) {
+                    let low = e.to_lowercase();
+                    if low.contains("error") || low.contains("fail") || low.contains("not found") || low.contains("exception") {
+                        self.note_err(e);
+                    }
+                    return Ok(None);
+                }
+                if let Some(e) = l.strip_prefix("error") {
+                    self.note_err(e);
+                    return Err(self.err_msg("Engine gagal menganalisis"));
+                }
+                Ok(Some(l))
+            }
             Err(RecvTimeoutError::Timeout) => Ok(None),
-            Err(RecvTimeoutError::Disconnected) => Err("Engine berhenti tiba-tiba".into()),
+            Err(RecvTimeoutError::Disconnected) => {
+                self.broken = true;
+                Err(self.err_msg("Engine berhenti tiba-tiba"))
+            }
         }
+    }
+
+    /// Kirim `stop` tanpa menunggu.
+    pub fn send_stop(&mut self) -> Result<(), String> {
+        self.send("stop")
     }
 
     /// Hentikan pencarian berjalan dan buang output sampai "bestmove".
     pub fn stop_search(&mut self) -> Result<(), String> {
         self.send("stop")?;
-        self.wait_for("bestmove", Duration::from_secs(10))
-            .map(|_| ())
+        match self.wait_for("bestmove", Duration::from_secs(8)) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                // Pencarian lama masih berjalan: engine tidak sinkron lagi
+                self.broken = true;
+                Err(e)
+            }
+        }
     }
 }
 

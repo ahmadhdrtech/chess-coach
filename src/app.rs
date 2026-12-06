@@ -317,7 +317,8 @@ pub enum EngReq {
 }
 
 pub enum EngResp {
-    Ready(String),
+    /// Engine siap: nama + bisa mengatur level kekuatan sendiri (Skill Level / UCI_Elo)?
+    Ready(String, bool),
     Error(String),
     Analysis {
         id: u64,
@@ -390,27 +391,97 @@ impl EngineService {
     }
 }
 
+/// Atur kekuatan engine untuk level 0–20 (20 = penuh). Stockfish: Skill Level; engine lain:
+/// UCI_LimitStrength + UCI_Elo; selain itu (mis. Lc0): batasi jumlah node per langkah.
+fn apply_strength(e: &mut Engine, level: u32) {
+    let level = level.min(20);
+    if e.has_option("Skill Level") {
+        let _ = e.set_option("Skill Level", &level.to_string());
+        e.nodes_cap = None;
+    } else if e.has_option("UCI_LimitStrength") && e.has_option("UCI_Elo") {
+        let (lo, hi) = e.option_range("UCI_Elo").unwrap_or((1350, 2850));
+        if level >= 20 {
+            let _ = e.set_option("UCI_LimitStrength", "false");
+        } else {
+            let elo = lo + (hi - lo) * level as i64 / 20;
+            let _ = e.set_option("UCI_LimitStrength", "true");
+            let _ = e.set_option("UCI_Elo", &elo.to_string());
+        }
+        e.nodes_cap = None;
+    } else {
+        e.nodes_cap = if level >= 20 {
+            None
+        } else {
+            Some(2f64.powf(level as f64 * 0.75).round().max(1.0) as u64)
+        };
+    }
+}
+
 fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) {
     let mut engine: Option<Engine> = None;
+    let mut config: Option<(String, u32, u32)> = None;
     let mut skill: u32 = 20;
     let mut queue: VecDeque<EngReq> = VecDeque::new();
+    // Mulai engine + uji pencarian singkat agar masalah (mis. jaringan Lc0 tidak ada) langsung terlihat.
+    let start = |path: &str, threads: u32, hash: u32| -> Result<(Engine, bool), String> {
+        let mut e = Engine::start(path)?;
+        let _ = e.set_option("Threads", &threads.to_string());
+        let _ = e.set_option("Hash", &hash.to_string());
+        let can_limit = e.has_option("Skill Level")
+            || (e.has_option("UCI_LimitStrength") && e.has_option("UCI_Elo"));
+        e.send_ready()?;
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        match e.analyse(fen, &[], crate::engine::Limit::MoveTime(200), 1, Color::White) {
+            Ok(_) => Ok((e, can_limit)),
+            Err(err) => Err(format!("{} bisa dijalankan, tetapi gagal menganalisis. {}", e.name, err)),
+        }
+    };
     loop {
-        let req = match queue.pop_front() {
-            Some(r) => r,
-            None => match rx.recv() {
-                Ok(r) => r,
-                Err(_) => return,
-            },
+        // Ganti engine selalu didahulukan
+        let req = if let Some(i) = queue.iter().rposition(|r| matches!(r, EngReq::Configure { .. })) {
+            let r = queue.remove(i).unwrap();
+            queue.retain(|r| !matches!(r, EngReq::Configure { .. }));
+            r
+        } else {
+            match queue.pop_front() {
+                Some(r) => r,
+                None => match rx.recv() {
+                    Ok(r) => r,
+                    Err(_) => return,
+                },
+            }
         };
         // Tarik permintaan yang menumpuk; analisis lama dibuang bila ada yang lebih baru.
         while let Ok(r) = rx.try_recv() {
             queue.push_back(r);
+        }
+        if queue.iter().any(|r| matches!(r, EngReq::Configure { .. }))
+            && !matches!(req, EngReq::Configure { .. })
+        {
+            continue;
         }
         if let EngReq::Analyse { .. } = req {
             if queue.iter().any(|r| matches!(r, EngReq::Analyse { .. })) {
                 continue;
             }
         }
+        // Engine rusak dari permintaan sebelumnya → mulai ulang dengan konfigurasi terakhir
+        if engine.as_ref().map(|e| e.broken).unwrap_or(false) {
+            engine = None;
+            if let Some((p, t, h)) = config.clone() {
+                if let Ok((e, _)) = start(&p, t, h) {
+                    engine = Some(e);
+                    skill = 20;
+                }
+            }
+        }
+        // Sela pencarian panjang bila pengguna mengganti engine
+        let wants_switch = |rx: &Receiver<EngReq>, queue: &mut VecDeque<EngReq>| {
+            while let Ok(r) = rx.try_recv() {
+                queue.push_back(r);
+            }
+            queue.iter().any(|r| matches!(r, EngReq::Configure { .. }))
+        };
         let resp = match req {
             EngReq::Configure {
                 path,
@@ -418,15 +489,13 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
                 hash,
             } => {
                 engine = None;
-                match Engine::start(&path) {
-                    Ok(mut e) => {
-                        let _ = e.set_option("Threads", &threads.to_string());
-                        let _ = e.set_option("Hash", &hash.to_string());
+                config = Some((path.clone(), threads, hash));
+                match start(&path, threads, hash) {
+                    Ok((e, can_limit)) => {
                         skill = 20;
-                        let _ = e.ready();
                         let name = e.name.clone();
                         engine = Some(e);
-                        EngResp::Ready(name)
+                        EngResp::Ready(name, can_limit)
                     }
                     Err(err) => EngResp::Error(err),
                 }
@@ -447,7 +516,7 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
             } => match engine.as_mut() {
                 Some(e) => {
                     if skill != 20 {
-                        let _ = e.set_option("Skill Level", "20");
+                        apply_strength(e, 20);
                         skill = 20;
                     }
                     let fen_full = if moves.is_empty() {
@@ -463,7 +532,7 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
                         Err(err) => EngResp::Error(err),
                     }
                 }
-                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+                None => EngResp::Error("Engine belum siap. Periksa engine di Pengaturan.".into()),
             },
             EngReq::StopStream => continue,
             EngReq::Explain {
@@ -475,14 +544,21 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
             } => match engine.as_mut() {
                 Some(e) => {
                     if skill != 20 {
-                        let _ = e.set_option("Skill Level", "20");
+                        apply_strength(e, 20);
                         skill = 20;
                     }
                     let mut lines = Vec::new();
                     let mut err = None;
+                    let mut aborted = false;
                     for c in &candidates {
-                        match e.analyse_searchmoves(&fen, std::slice::from_ref(c), depth, turn) {
-                            Ok(l) => lines.push(l),
+                        match e.analyse_searchmoves_with(&fen, std::slice::from_ref(c), depth, turn, || {
+                            wants_switch(&rx, &mut queue)
+                        }) {
+                            Ok(Some(l)) => lines.push(l),
+                            Ok(None) => {
+                                aborted = true;
+                                break;
+                            }
                             Err(x) => {
                                 err = Some(x);
                                 break;
@@ -491,10 +567,11 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
                     }
                     match err {
                         Some(x) => EngResp::Error(x),
+                        None if aborted => continue,
                         None => EngResp::Explain { id, lines },
                     }
                 }
-                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+                None => EngResp::Error("Engine belum siap. Periksa engine di Pengaturan.".into()),
             },
             EngReq::Stream {
                 id,
@@ -505,7 +582,7 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
             } => match engine.as_mut() {
                 Some(e) => {
                     if skill != 20 {
-                        let _ = e.set_option("Skill Level", "20");
+                        apply_strength(e, 20);
                         skill = 20;
                     }
                     match stream_search(
@@ -515,7 +592,7 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
                         Err(err) => EngResp::Error(err),
                     }
                 }
-                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+                None => EngResp::Error("Engine belum siap. Periksa engine di Pengaturan.".into()),
             },
             EngReq::BestMove {
                 id,
@@ -526,20 +603,27 @@ fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) 
                 turn,
             } => match engine.as_mut() {
                 Some(e) => {
-                    if s != skill {
-                        let _ = e.set_option("Skill Level", &s.to_string());
+                    if s != skill || (s < 20 && e.nodes_cap.is_none() && !e.has_option("Skill Level")) {
+                        apply_strength(e, s);
                         skill = s;
                     }
-                    match e.analyse(&fen, &moves, limit, 1, turn) {
-                        Ok((lines, bm)) => EngResp::BestMove {
+                    let r = e.analyse_with(&fen, &moves, limit, 1, turn, || wants_switch(&rx, &mut queue));
+                    match r {
+                        Ok(Some((lines, bm))) => EngResp::BestMove {
                             id,
                             uci: bm.or_else(|| lines.first().and_then(|l| l.pv.first().cloned())),
                         },
+                        Ok(None) => EngResp::Error("Engine diganti — minta langkah ulang.".into()),
                         Err(err) => EngResp::Error(err),
                     }
                 }
-                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+                None => EngResp::Error("Engine belum siap. Periksa engine di Pengaturan.".into()),
             },
+        };
+        let broken = engine.as_ref().map(|e| e.broken).unwrap_or(false);
+        let resp = match resp {
+            EngResp::Error(m) if broken => EngResp::Error(format!("{} Engine dimulai ulang otomatis.", m)),
+            r => r,
         };
         if tx.send(resp).is_err() {
             return;
@@ -561,13 +645,27 @@ fn interruptible_analyse(
     use std::time::Duration;
     e.start_search_pos(fen, multipv, depth)?;
     let mut lines: Vec<Option<PvLine>> = vec![None; multipv.max(1) as usize];
+    let started = std::time::Instant::now();
+    let mut stopped: Option<std::time::Instant> = None;
     loop {
         while let Ok(r) = rx.try_recv() {
             queue.push_back(r);
         }
-        if queue.iter().any(|r| !matches!(r, EngReq::NewGame)) {
+        if stopped.is_none() && queue.iter().any(|r| !matches!(r, EngReq::NewGame)) {
             e.stop_search()?;
             return Ok(None);
+        }
+        // Engine lambat (mis. Lc0 di CPU): hentikan setelah 30 detik dan pakai hasil sejauh ini
+        match stopped {
+            None if started.elapsed() > Duration::from_secs(30) => {
+                e.send_stop()?;
+                stopped = Some(std::time::Instant::now());
+            }
+            Some(t) if t.elapsed() > Duration::from_secs(8) => {
+                e.broken = true;
+                return Err(format!("{} tidak berhenti setelah diminta.", e.name));
+            }
+            _ => {}
         }
         match e.poll_line(Duration::from_millis(30))? {
             Some(l) if l.starts_with("bestmove") => {
@@ -769,6 +867,10 @@ pub struct App {
     pub tab: Tab,
     pub engine: EngineService,
     pub engine_name: String,
+    /// Engine aktif bisa mengatur level kekuatan sendiri (Skill Level / UCI_Elo)
+    pub engine_can_limit: bool,
+    /// Pesan hasil tombol di Pengaturan → Engine
+    pub engine_msg: String,
     pub engine_error: String,
     pub job: Option<Job>,
     pub job_log: Vec<String>,
@@ -821,6 +923,8 @@ impl App {
             tab: Tab::Play,
             engine,
             engine_name: String::new(),
+            engine_can_limit: true,
+            engine_msg: String::new(),
             engine_error: String::new(),
             job: None,
             job_log: Vec::new(),
@@ -860,6 +964,20 @@ impl App {
         self.learn.done_loaded = false;
         self.board.game = None;
         self.job_log.clear();
+    }
+
+    /// Nama singkat engine aktif untuk label UI ("Stockfish", "Lc0", …).
+    pub fn engine_short(&self) -> String {
+        let n = self.engine_name.trim();
+        if n.is_empty() {
+            let stem = std::path::Path::new(&self.settings.engine_path)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let first = stem.split(['-', '_', ' ']).next().unwrap_or("").to_string();
+            return if first.is_empty() { "Engine".into() } else { first };
+        }
+        n.split_whitespace().next().unwrap_or("Engine").to_string()
     }
 
     pub fn restart_engine(&mut self) {
@@ -932,7 +1050,8 @@ impl App {
     fn poll_engine(&mut self) {
         while let Ok(resp) = self.engine.rx.try_recv() {
             match resp {
-                EngResp::Ready(name) => {
+                EngResp::Ready(name, can_limit) => {
+                    self.engine_can_limit = can_limit;
                     // Daftar engine: pakai nama dari engine (mis. "Stockfish 16") bila masih nama file
                     let path = self.settings.engine_path.clone();
                     let stem = std::path::Path::new(&path)
@@ -1597,5 +1716,89 @@ impl App {
         } else if !open {
             self.show_profile_dialog = false;
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod engine_service_tests {
+    //! Engine "nakal" tiruan (skrip Python) untuk memastikan layanan engine pulih:
+    //! Lc0 tanpa file jaringan, engine yang macet saat memuat, lalu kembali ke Stockfish.
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn fake(name: &str, body: &str) -> Option<String> {
+        if std::process::Command::new("python3").arg("--version").output().is_err() {
+            return None;
+        }
+        let dir = std::env::temp_dir().join("cc_fake_engines");
+        std::fs::create_dir_all(&dir).ok()?;
+        let p = dir.join(name);
+        let src = format!(
+            "#!/usr/bin/env python3\nimport sys, time\ndef out(s):\n    sys.stdout.write(s+'\\n'); sys.stdout.flush()\nfor line in sys.stdin:\n    c = line.strip()\n    if c == 'uci':\n        out('id name {name}'); out('option name Threads type spin default 2 min 1 max 128'); out('uciok')\n    elif c == 'isready':\n        out('readyok')\n    elif c == 'quit':\n        break\n{body}\n"
+        );
+        std::fs::write(&p, src).ok()?;
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).ok()?;
+        Some(p.to_string_lossy().to_string())
+    }
+
+    fn wait(rx: &Receiver<EngResp>, secs: u64) -> EngResp {
+        rx.recv_timeout(Duration::from_secs(secs)).expect("tidak ada jawaban dari layanan engine")
+    }
+
+    #[test]
+    fn recovers_from_broken_engines() {
+        let Some(sf) = crate::engine::autodetect_engine() else { return };
+        let Some(no_net) = fake(
+            "fake_lc0_nonet",
+            "    elif c.startswith('go'):\n        sys.stderr.write('Found no network file\\n'); sys.stderr.flush()\n        out('error Network weights file not found.')",
+        ) else {
+            return;
+        };
+        let Some(hang) = fake(
+            "fake_hang",
+            "    elif c.startswith('go'):\n        time.sleep(40)\n        out('bestmove e2e4')",
+        ) else {
+            return;
+        };
+        let (tx, rx_req) = mpsc::channel();
+        let (tx_resp, rx) = mpsc::channel();
+        let ctx = egui::Context::default();
+        thread::spawn(move || engine_thread(rx_req, tx_resp, ctx));
+        let cfg = |p: &str| EngReq::Configure { path: p.to_string(), threads: 1, hash: 16 };
+
+        // 1. Lc0 tanpa jaringan: galat jelas, tidak menggantung
+        let t = Instant::now();
+        tx.send(cfg(&no_net)).unwrap();
+        match wait(&rx, 30) {
+            EngResp::Error(m) => assert!(m.contains("weights") || m.contains("network"), "{}", m),
+            _ => panic!("harus galat"),
+        }
+        assert!(t.elapsed() < Duration::from_secs(10));
+
+        // 2. Engine macet: dihentikan setelah batas waktu, layanan tetap hidup
+        tx.send(cfg(&hang)).unwrap();
+        assert!(matches!(wait(&rx, 30), EngResp::Error(_)));
+
+        // 3. Kembali ke Stockfish tanpa menutup aplikasi
+        tx.send(cfg(&sf)).unwrap();
+        assert!(matches!(wait(&rx, 30), EngResp::Ready(_, true)));
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_string();
+        tx.send(EngReq::BestMove { id: 1, fen: fen.clone(), moves: vec![], limit: crate::engine::Limit::MoveTime(200), skill: 5, turn: Color::White }).unwrap();
+        assert!(matches!(wait(&rx, 20), EngResp::BestMove { id: 1, uci: Some(_) }));
+
+        // 4. Ganti engine saat engine sedang berpikir lama: langsung disela
+        tx.send(EngReq::BestMove { id: 2, fen, moves: vec![], limit: crate::engine::Limit::MoveTime(60_000), skill: 20, turn: Color::White }).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        let t = Instant::now();
+        tx.send(cfg(&sf)).unwrap();
+        let mut got_ready = false;
+        for _ in 0..3 {
+            if let EngResp::Ready(..) = wait(&rx, 20) {
+                got_ready = true;
+                break;
+            }
+        }
+        assert!(got_ready && t.elapsed() < Duration::from_secs(10), "ganti engine harus segera");
     }
 }

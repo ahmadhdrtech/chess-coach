@@ -138,6 +138,10 @@ pub struct PlayState {
     pub takebacks: u32,
     /// Tab kartu bawah: 0 = Pelatih, 1 = Petunjuk
     pub side_tab: u8,
+    /// Nama singkat engine lawan (Stockfish, Lc0, …)
+    pub engine_label: String,
+    /// Setelah galat engine, tunggu sebentar sebelum meminta langkah lagi
+    pub retry_at: Option<std::time::Instant>,
 }
 
 impl PlayState {
@@ -181,6 +185,8 @@ impl PlayState {
             pending_promo: None,
             takebacks: 0,
             side_tab: 0,
+            engine_label: "Stockfish".into(),
+            retry_at: None,
         }
     }
 
@@ -219,7 +225,9 @@ impl PlayState {
     }
 
     pub fn on_engine_error(&mut self) {
-        self.waiting = None;
+        if self.waiting.take().is_some() {
+            self.retry_at = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+        }
     }
 
     pub fn on_live(&mut self, id: u64, lines: Vec<PvLine>) {
@@ -268,9 +276,9 @@ impl PlayState {
             return Some(if only_king {
                 "Waktu habis — remis (lawan tidak punya materi untuk mat).".to_string()
             } else if winner == self.user_color {
-                "Waktu Stockfish habis — kamu menang!".to_string()
+                format!("Waktu {} habis — kamu menang!", self.engine_label)
             } else {
-                "Waktumu habis — Stockfish menang.".to_string()
+                format!("Waktumu habis — {} menang.", self.engine_label)
             });
         }
         if self.pos.is_checkmate() {
@@ -278,7 +286,7 @@ impl PlayState {
             return Some(if winner == self.user_color {
                 "Skakmat! Kamu menang 🎉".to_string()
             } else {
-                "Skakmat — Stockfish menang.".to_string()
+                format!("Skakmat — {} menang.", self.engine_label)
             });
         }
         if self.pos.is_stalemate() {
@@ -322,7 +330,7 @@ impl PlayState {
     }
 
     pub fn to_game_input(&self, user_name: &str) -> GameInput {
-        let engine_name = format!("Stockfish (level {})", self.level);
+        let engine_name = format!("{} (level {})", self.engine_label, self.level);
         let (white, black) = if self.user_color == Color::White {
             (user_name.to_string(), engine_name)
         } else {
@@ -508,6 +516,10 @@ impl App {
     }
 
     pub fn ui_play(&mut self, ctx: &egui::Context) {
+        self.play.engine_label = self.engine_short();
+        if self.play.retry_at.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
         if let Some(v) = self.play.preview.as_mut() {
             if let crate::coach::PreviewNav::Close = v.keys(ctx) {
                 self.play.preview = None;
@@ -541,7 +553,9 @@ impl App {
             && self.play.game_over().is_none()
             && self.play.pos.turn() != self.play.user_color
             && self.play.waiting.is_none()
+            && self.play.retry_at.map(|t| std::time::Instant::now() >= t).unwrap_or(true)
         {
+            self.play.retry_at = None;
             let id = self.engine.next_id();
             let fen = features::fen_of(&self.play.start);
             let moves: Vec<String> = self.play.moves.iter().map(features::move_to_uci).collect();
@@ -637,7 +651,7 @@ impl App {
             )
             .show(ctx, |ui| {
                 if self.play.started {
-                    let title = format!("Main vs Stockfish · level {}", self.play.level);
+                    let title = format!("Main vs {} · level {}", self.engine_short(), self.play.level);
                     let sub = if !self.play.opening_cache.1.is_empty() {
                         self.play.opening_cache.1.clone()
                     } else if !self.play.goal.is_empty() {
@@ -741,7 +755,7 @@ impl App {
                 if c == p.user_color && p.started {
                     (user_name.clone(), String::new())
                 } else if p.started {
-                    (format!("Stockfish lv {}", p.level), "Komputer".into())
+                    (format!("{} · level {}", p.engine_label, p.level), "Komputer".into())
                 } else {
                     (features::color_name(c).to_string(), String::new())
                 }
@@ -936,7 +950,7 @@ impl App {
                         9..=14 => "Mahir",
                         _ => "Master",
                     };
-                    let name = if self.engine_name.is_empty() { "Stockfish".to_string() } else { self.engine_name.clone() };
+                    let name = self.engine_short();
                     ui.label(theme::h2(format!("{} · level {}", name, self.play.level)));
                     ui.label(theme::sub(tier));
                 });
@@ -945,6 +959,12 @@ impl App {
             ui.spacing_mut().slider_width = ui.available_width() - 60.0;
             ui.add(egui::Slider::new(&mut self.play.level, 0..=20).show_value(true))
                 .on_hover_text("Skill Level UCI: 0 = paling lemah, 20 = kekuatan penuh.");
+            if !self.engine_can_limit {
+                ui.label(theme::small(format!(
+                    "{} tidak punya pengaturan level; kekuatannya dibatasi lewat jumlah posisi yang dihitung. Level rendah tetap cukup kuat.",
+                    self.engine_short()
+                )));
+            }
             ui.add_space(2.0);
             theme::seg(
                 ui,
@@ -1024,7 +1044,7 @@ impl App {
                 changed |= ui.checkbox(&mut self.settings.auto_queen, "Promosi otomatis Ratu").changed();
                 changed |= ui
                     .checkbox(&mut self.settings.engine_fast, "Engine cepat")
-                    .on_hover_text("Saat memakai jam. Mati: Stockfish mengatur waktunya sendiri seperti partai sungguhan.")
+                    .on_hover_text("Saat memakai jam. Mati: engine mengatur waktunya sendiri seperti partai sungguhan.")
                     .changed();
                 ui.end_row();
             });
@@ -1044,7 +1064,7 @@ impl App {
             if let Some(r) = self.play.game_over() {
                 theme::pill(ui, &r, p.info);
             } else if self.play.waiting.is_some() {
-                theme::pill(ui, "Stockfish berpikir…", p.muted);
+                theme::pill(ui, &format!("{} berpikir…", self.engine_short()), p.muted);
             } else {
                 theme::pill(ui, "Giliranmu", p.accent);
             }

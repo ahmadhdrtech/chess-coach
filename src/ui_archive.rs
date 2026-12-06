@@ -117,31 +117,31 @@ impl App {
             }
         }
 
+        let pal = theme::pal();
         egui::SidePanel::right("archive_import")
-            .exact_width(340.0)
+            .exact_width(320.0)
             .resizable(false)
-            .frame(egui::Frame::new().fill(theme::PANEL))
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(pal.panel).stroke(egui::Stroke::new(1.0_f32, pal.border)))
             .show(ctx, |ui| {
-                theme::panel_header(ui, "Impor partai");
+                theme::panel_header_sub(ui, "Impor partai", "Chess.com, Lichess, atau file PGN");
                 egui::ScrollArea::vertical()
                     .id_salt("arch_imp")
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
                         egui::Frame::new()
-                            .inner_margin(egui::Margin::same(12))
+                            .inner_margin(egui::Margin { left: 16, right: 16, top: 0, bottom: 12 })
                             .show(ui, |ui| self.archive_import_panel(ui));
                     });
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Arsip Partai").size(22.0).strong());
-                let total = self.archive.rows.len();
-                let unrev = self.archive.rows.iter().filter(|r| !r.reviewed).count();
-                ui.label(RichText::new(format!("{} partai · {} belum direview", total, unrev)).color(theme::TEXT_DIM));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        egui::CentralPanel::default().frame(theme::page_frame()).show(ctx, |ui| {
+            let total = self.archive.rows.len();
+            let unrev = self.archive.rows.iter().filter(|r| !r.reviewed).count();
+            theme::page_header(ui, "Arsip Partai", &format!("{} partai · {} belum direview", total, unrev), |ui| {
                     let running = self.job.is_some();
                     if ui
-                        .add_enabled(unrev > 0 && !running, egui::Button::new(RichText::new(format!("★ Review semua yang belum ({})", unrev)).strong()))
+                        .add_enabled(unrev > 0 && !running, egui::Button::new(theme::bold(format!("★  Review semua yang belum ({})", unrev)).color(pal.on_accent)).fill(pal.accent).min_size(egui::vec2(0.0, 32.0)))
                         .on_hover_text("Review berjalan di latar belakang dengan beberapa engine paralel")
                         .clicked()
                     {
@@ -163,26 +163,25 @@ impl App {
                             j.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                         }
                     }
-                });
             });
             if let Ok(st) = self.board.export_status.lock() {
                 if !st.is_empty() {
-                    ui.label(RichText::new(st.as_str()).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(st.as_str()).small().color(theme::dim()));
                 }
             }
             ui.horizontal(|ui| {
-                for (f, t) in [(Filter::All, "Semua"), (Filter::Unreviewed, "Belum direview"), (Filter::Reviewed, "Sudah direview")] {
-                    ui.selectable_value(&mut self.archive.filter, f, t);
-                }
-                ui.add(egui::TextEdit::singleline(&mut self.archive.search).hint_text("🔍 nama, pembukaan, tanggal…").desired_width(260.0));
+                theme::seg_w(ui, &mut self.archive.filter, &[(Filter::All, "Semua"), (Filter::Unreviewed, "Belum direview"), (Filter::Reviewed, "Sudah direview")], 360.0);
+                ui.add_space(8.0);
+                ui.add(egui::TextEdit::singleline(&mut self.archive.search).hint_text("🔍  Cari nama, pembukaan, tanggal…").desired_width(280.0).margin(egui::vec2(8.0, 6.0)));
             });
+            ui.add_space(6.0);
             if let Some(j) = &self.job {
                 let (g, gs, d, t) = j.progress;
                 let frac = if t > 0 { d as f32 / t as f32 } else { 0.0 };
                 ui.add(egui::ProgressBar::new(frac).text(format!("Review partai {}/{} · langkah {}/{}", g.max(1), gs.max(1), d, t)).animate(true));
             }
             if !self.archive.message.is_empty() {
-                ui.label(RichText::new(&self.archive.message).color(theme::GREEN_HOVER));
+                ui.label(RichText::new(&self.archive.message).color(theme::accent_hi()));
             }
             ui.add_space(4.0);
             let q = self.archive.search.to_lowercase();
@@ -206,70 +205,73 @@ impl App {
                 .cloned()
                 .collect();
             if rows.is_empty() {
-                ui.add_space(30.0);
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("Belum ada partai").size(16.0).strong());
-                    ui.label("Partai yang kamu mainkan di Chess Coach otomatis masuk ke sini begitu selesai.");
-                    ui.label("Impor partai Chess.com/Lichess lewat panel kanan.");
-                });
+                theme::empty_state(ui, "📁", "Belum ada partai", "Partai yang kamu mainkan otomatis masuk ke sini. Impor partai Chess.com/Lichess lewat panel kanan.");
                 return;
             }
             let mut open = None;
             let mut review = None;
             let mut export: Option<i64> = None;
             let mut delete = None;
-            egui::ScrollArea::both().id_salt("arch_rows").auto_shrink([false, false]).show(ui, |ui| {
-                egui::Grid::new("arch_grid").striped(true).num_columns(8).spacing([12.0, 6.0]).show(ui, |ui| {
-                    for h in ["Tanggal", "Pemain", "Hasil", "Pembukaan", "Waktu", "Langkah", "Review", ""] {
-                        ui.label(RichText::new(h).small().color(theme::TEXT_DIM));
+            theme::fill_section(ui, "", 0.0, |_| {}, |ui| {
+                egui::Grid::new("arch_grid").striped(true).num_columns(6).spacing([14.0, 8.0]).show(ui, |ui| {
+                    for h in ["Tanggal", "Pemain", "Hasil", "Pembukaan", "Review", ""] {
+                        ui.label(theme::caps(h));
                     }
                     ui.end_row();
+                    let opening_w = (ui.available_width() * 0.0).max(0.0) + 170.0;
                     for r in &rows {
-                        ui.label(&r.date);
+                        ui.label(theme::sub(&r.date));
                         let you_w = r.user_white == Some(true);
                         let you_b = r.user_white == Some(false);
                         ui.vertical(|ui| {
-                            ui.set_min_width(160.0);
-                            ui.label(RichText::new(format!("□ {}", r.white)).strong().color(if you_w { theme::GREEN_HOVER } else { Color32::WHITE }));
-                            ui.label(RichText::new(format!("■ {}", r.black)).strong().color(if you_b { theme::GREEN_HOVER } else { Color32::WHITE }));
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            theme::cell(ui, 130.0, theme::medium(format!("□ {}", r.white)).color(if you_w { theme::accent_hi() } else { theme::text() }));
+                            theme::cell(ui, 130.0, theme::medium(format!("■ {}", r.black)).color(if you_b { theme::accent_hi() } else { theme::text() }));
                         });
                         let res_col = match (r.result.as_str(), r.user_white) {
-                            ("1-0", Some(true)) | ("0-1", Some(false)) => theme::GREEN,
-                            ("1-0", Some(false)) | ("0-1", Some(true)) => Color32::from_rgb(220, 80, 70),
-                            _ => theme::TEXT_DIM,
+                            ("1-0", Some(true)) | ("0-1", Some(false)) => theme::accent(),
+                            ("1-0", Some(false)) | ("0-1", Some(true)) => theme::danger(),
+                            _ => theme::dim(),
                         };
-                        ui.label(RichText::new(&r.result).strong().color(res_col));
-                        ui.add_sized([200.0, 18.0], egui::Label::new(if r.opening.is_empty() { "–".to_string() } else { format!("{} {}", r.eco, r.opening) }).truncate());
-                        ui.label(if r.time_control.is_empty() { "–".to_string() } else { r.time_control.clone() });
-                        ui.label(format!("{}", (r.ply_count + 1) / 2));
+                        ui.label(theme::bold(&r.result).color(res_col));
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            theme::cell(ui, opening_w, theme::medium(if r.opening.is_empty() { "–".to_string() } else { format!("{} {}", r.eco, r.opening) }));
+                            ui.label(theme::small(format!(
+                                "{} langkah{}",
+                                (r.ply_count + 1) / 2,
+                                if r.time_control.is_empty() { String::new() } else { format!(" · {}", r.time_control) }
+                            )));
+                        });
                         if r.reviewed {
                             ui.vertical(|ui| {
-                                ui.set_min_width(130.0);
-                                ui.label(RichText::new(format!("{:.1}%", r.accuracy)).strong().color(theme::GREEN_HOVER));
-                                ui.label(RichText::new(format!("{} blunder · {} kesalahan", r.blunders, r.mistakes)).small().color(theme::TEXT_DIM));
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                ui.label(theme::bold(format!("{:.1}%", r.accuracy)).color(theme::accent_hi()));
+                                ui.add(egui::Label::new(theme::small(format!("{} B · {} K", r.blunders, r.mistakes))).wrap_mode(egui::TextWrapMode::Extend));
                             })
                             .response
-                            .on_hover_text("Akurasimu pada partai ini");
+                            .on_hover_text(format!("Akurasimu: {} blunder, {} kesalahan", r.blunders, r.mistakes));
                         } else if self.review_running_for(r.id) {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.label("direview…");
+                                ui.label(theme::small("direview…"));
                             });
                         } else {
-                            ui.label(RichText::new("belum").color(theme::TEXT_DIM));
+                            ui.label(theme::small("belum"));
                         }
                         ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
                             if ui.button("Buka").clicked() {
                                 open = Some(r.id);
                             }
-                            if !r.reviewed && !self.review_running_for(r.id) && ui.button("★ Review").clicked() {
+                            if !r.reviewed && !self.review_running_for(r.id) && ui.button("★").on_hover_text("Review partai ini").clicked() {
                                 review = Some(r.id);
                             }
                             if r.reviewed && ui.button("📄").on_hover_text("Ekspor review ke PDF atau Word (pilih jenis file di jendela simpan)").clicked() {
                                 export = Some(r.id);
                             }
                             if self.archive.confirm_delete == Some(r.id) {
-                                if ui.button(RichText::new("Yakin hapus?").color(Color32::from_rgb(230, 90, 80))).clicked() {
+                                if ui.button(RichText::new("Hapus?").color(theme::danger())).clicked() {
                                     delete = Some(r.id);
                                 }
                             } else if ui.button("🗑").on_hover_text("Hapus partai ini").clicked() {
@@ -307,11 +309,11 @@ impl App {
     }
 
     fn archive_import_panel(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Dari internet").strong());
+        ui.label(theme::caps("Dari internet"));
         ui.label(
             RichText::new("Tulis username atau tempel tautan:\n• chess.com/member/NAMA  atau  chess.com NAMA\n• lichess.org/@/NAMA  atau  lichess NAMA\n• tautan partai Lichess\n• URL file .pgn")
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
         );
         ui.add(
             egui::TextEdit::singleline(&mut self.archive.online_input)
@@ -323,7 +325,7 @@ impl App {
             ui.label(
                 RichText::new(format!("→ {}", s.describe()))
                     .small()
-                    .color(theme::GREEN_HOVER),
+                    .color(theme::accent_hi()),
             );
         } else if !self.archive.online_input.trim().is_empty() {
             ui.label(
@@ -343,7 +345,7 @@ impl App {
         if ui
             .add_enabled(
                 parsed.is_some() && !loading,
-                egui::Button::new(RichText::new("⬇ Unduh ke Arsip").strong()),
+                egui::Button::new(theme::bold("⬇  Unduh ke Arsip")).min_size(egui::vec2(ui.available_width(), 32.0)),
             )
             .clicked()
         {
@@ -374,11 +376,10 @@ impl App {
         ui.label(
             RichText::new("Hanya situs dengan API publik (Chess.com, Lichess) atau file PGN langsung. Situs lain tidak di-scrape.")
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
         );
-        ui.add_space(10.0);
-        ui.separator();
-        ui.label(RichText::new("Dari file").strong());
+        theme::divider(ui);
+        ui.label(theme::caps("Dari file"));
         if ui.button("📂 Pilih file PGN…").clicked() {
             if let Some(paths) = rfd::FileDialog::new()
                 .add_filter("PGN", &["pgn", "txt"])
@@ -401,12 +402,11 @@ impl App {
                 self.archive.message = format!("{} partai baru, {} sudah ada.", n, d);
             }
         }
-        ui.add_space(10.0);
-        ui.separator();
-        ui.label(RichText::new("Tempel teks PGN").strong());
+        theme::divider(ui);
+        ui.label(theme::caps("Tempel teks PGN"));
         ui.add(
             egui::TextEdit::multiline(&mut self.archive.paste)
-                .desired_rows(6)
+                .desired_rows(5)
                 .desired_width(f32::INFINITY)
                 .hint_text("[Event \"…\"]\n1. e4 e5 …"),
         );
@@ -419,7 +419,7 @@ impl App {
         ui.label(
             RichText::new("Warna kamu dikenali dari username di Pengaturan → Profil. Partai yang diimpor belum direview; review kapan saja dari daftar.")
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
         );
     }
 }

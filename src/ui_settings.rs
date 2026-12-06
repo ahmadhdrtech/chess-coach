@@ -8,12 +8,60 @@ use crate::engine::{autodetect_engine, Engine};
 
 impl App {
     pub fn ui_settings(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.heading("Pengaturan");
-                ui.add_space(6.0);
+        let id = egui::Id::new("settings_page");
+        let mut page: u8 = ctx.data(|d| d.get_temp(id)).unwrap_or(0);
+        let pages: [(&str, &str, &str); 7] = [
+            ("⚙", "Engine", "Engine UCI aktif, daftar engine, threads & hash"),
+            ("🖥", "Kartu grafis", "GPU terdeteksi dan saran engine"),
+            ("📐", "Analisis & penilaian", "Kecepatan review, kedalaman pelatih, ambang klasifikasi"),
+            ("👤", "Pengguna", "Profil, username Chess.com/Lichess, database"),
+            ("♟", "Permainan & tampilan", "Takeback, premove, tema, warna papan"),
+            ("📖", "Opening Explorer", "Token Lichess untuk tab Jelajah"),
+            ("ℹ", "Tentang", "Versi, lisensi, repositori, data"),
+        ];
+        let pal = crate::theme::pal();
+        egui::SidePanel::left("settings_nav")
+            .exact_width(240.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(pal.panel).stroke(egui::Stroke::new(1.0_f32, pal.border)).inner_margin(egui::Margin { left: 12, right: 12, top: 18, bottom: 12 }))
+            .show(ctx, |ui| {
+                ui.label(crate::theme::h1("Pengaturan").size(20.0));
+                ui.add_space(12.0);
+                ui.spacing_mut().item_spacing.y = 3.0;
+                for (i, (icon, label, _)) in pages.iter().enumerate() {
+                    if crate::theme::nav_item(ui, icon, label, None, page == i as u8, false).clicked() {
+                        page = i as u8;
+                    }
+                }
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                    ui.label(crate::theme::small("Perubahan tersimpan otomatis saat keluar."));
+                    if ui.add(egui::Button::new(crate::theme::bold("💾  Simpan sekarang")).min_size(egui::vec2(ui.available_width(), 34.0))).clicked() {
+                        self.settings.save();
+                        self.stats.dirty = true;
+                    }
+                });
+            });
+        ctx.data_mut(|d| d.insert_temp(id, page));
+        egui::CentralPanel::default().frame(crate::theme::page_frame()).show(ctx, |ui| {
+            let (_, title, sub) = pages[page as usize];
+            crate::theme::page_header(ui, title, sub, |_| {});
+            egui::ScrollArea::vertical().id_salt(("settings_body", page)).auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_max_width(820.0);
+                crate::theme::card(ui, |ui| match page {
+                    0 => self.settings_engine(ui),
+                    1 => self.gpu_section(ui),
+                    2 => self.settings_analysis(ui),
+                    3 => self.settings_users(ui),
+                    4 => self.settings_game(ui),
+                    5 => self.settings_lichess(ui),
+                    _ => self.settings_about(ui),
+                });
+            });
+        });
+    }
 
-                ui.label(RichText::new("Chess engine").strong().size(15.0));
+    fn settings_engine(&mut self, ui: &mut egui::Ui) {
                 ui.label(
                     RichText::new("Engine UCI apa pun bisa dipakai (Stockfish, Lc0, Berserk, Ethereal, dll.). Taruh file engine di folder \"engines\" di samping aplikasi agar terdeteksi otomatis.")
                         .weak()
@@ -116,17 +164,16 @@ impl App {
                     self.restart_engine();
                 }
                 if !self.engine_error.is_empty() {
-                    ui.colored_label(Color32::from_rgb(230, 90, 90), &self.engine_error);
+                    ui.colored_label(crate::theme::danger(), &self.engine_error);
                 } else if !self.engine_name.is_empty() {
-                    ui.colored_label(Color32::from_rgb(90, 190, 110), format!("Terhubung: {}", self.engine_name));
+                    ui.colored_label(crate::theme::accent(), format!("Terhubung: {}", self.engine_name));
                 }
                 ui.add(egui::Slider::new(&mut self.settings.threads, 1..=32).text("Threads"));
                 ui.add(egui::Slider::new(&mut self.settings.hash_mb, 16..=2048).logarithmic(true).text("Hash (MB)"));
 
-                ui.add_space(10.0);
-                self.gpu_section(ui);
-                ui.add_space(10.0);
-                ui.label(RichText::new("Analisis").strong().size(15.0));
+    }
+
+    fn settings_analysis(&mut self, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     ui.label("Kecepatan Game Review:");
                     for (v, t, tip) in [
@@ -193,8 +240,9 @@ impl App {
                     }
                 }
 
-                ui.add_space(10.0);
-                ui.label(RichText::new("Pengguna").strong().size(15.0));
+    }
+
+    fn settings_users(&mut self, ui: &mut egui::Ui) {
                 ui.label(RichText::new("Setiap pengguna punya database sendiri: partai, statistik kesalahan, dan drill tidak tercampur.").weak().small());
                 let mut switch_to = None;
                 let mut remove = None;
@@ -212,7 +260,7 @@ impl App {
                         ui.label(RichText::new(&p.db_file).monospace().small().weak());
                         ui.horizontal(|ui| {
                             if i == active {
-                                ui.label(RichText::new("● aktif").color(Color32::from_rgb(90, 190, 110)));
+                                ui.label(RichText::new("● aktif").color(crate::theme::accent()));
                             } else {
                                 if ui.small_button("Pakai").clicked() {
                                     switch_to = Some(i);
@@ -251,8 +299,9 @@ impl App {
                     self.switch_profile(i);
                 }
 
-                ui.add_space(10.0);
-                ui.label(RichText::new("Permainan & papan").strong().size(15.0));
+    }
+
+    fn settings_game(&mut self, ui: &mut egui::Ui) {
                 ui.checkbox(&mut self.settings.allow_takeback, "Izinkan ambil kembali (takeback) di Latihan");
                 ui.checkbox(&mut self.settings.premove, "Premove (antre langkah saat giliran lawan, bisa lebih dari satu)");
                 ui.checkbox(&mut self.settings.auto_queen, "Promosi otomatis ke Ratu (mati: pilih buah)");
@@ -264,20 +313,29 @@ impl App {
                 });
                 ui.label(RichText::new("Panah: klik-kanan + seret (tanpa tombol = oranye, Shift = hijau, Ctrl = merah, Alt = biru). Klik kanan = tandai petak. Klik kiri = hapus anotasi.").weak().small());
 
-                ui.add_space(10.0);
-                ui.label(RichText::new("Tampilan").strong().size(15.0));
+                ui.add_space(14.0);
+                ui.label(crate::theme::caps("Tampilan"));
+                ui.horizontal(|ui| {
+                    ui.label("Tema aplikasi:");
+                    let mut d = self.settings.dark_mode;
+                    if crate::theme::seg_w(ui, &mut d, &[(true, "🌙  Gelap"), (false, "☀  Terang")], 220.0) {
+                        self.settings.dark_mode = d;
+                        crate::theme::apply(ui.ctx(), &self.settings);
+                    }
+                });
                 ui.horizontal(|ui| {
                     ui.label("Warna papan:");
                     let mut changed = false;
                     changed |= ui.selectable_value(&mut self.settings.board_theme, 0, "Hijau").changed();
                     changed |= ui.selectable_value(&mut self.settings.board_theme, 1, "Cokelat").changed();
                     if changed {
-                        crate::theme::apply(ctx, &self.settings);
+                        crate::theme::apply(ui.ctx(), &self.settings);
                     }
                 });
 
-                ui.add_space(10.0);
-                ui.label(RichText::new("Lichess Opening Explorer (opsional)").strong().size(15.0));
+    }
+
+    fn settings_lichess(&mut self, ui: &mut egui::Ui) {
                 ui.label(
                     RichText::new("Untuk statistik partai master/Lichess di tab Jelajah. Buat token gratis di lichess.org/account/oauth/token/create (tanpa centang izin apa pun), lalu tempel di sini. Disimpan hanya di komputer ini.")
                         .weak()
@@ -285,19 +343,48 @@ impl App {
                 );
                 ui.add(egui::TextEdit::singleline(&mut self.settings.lichess_token).password(true).hint_text("lip_…").desired_width(360.0));
 
-                ui.add_space(14.0);
-                if ui.button(RichText::new("💾 Simpan pengaturan").strong()).clicked() {
-                    self.settings.save();
-                    self.stats.dirty = true;
-                }
-                ui.label(RichText::new(format!("Data & database disimpan di: {}", data_dir().display())).weak().small());
+    }
+
+    fn settings_about(&mut self, ui: &mut egui::Ui) {
+        use crate::theme;
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(56.0, 56.0), egui::Sense::hover());
+            ui.painter().rect_filled(r, 14.0, theme::accent());
+            crate::board::draw_piece(ui.painter(), r.center(), 50.0, shakmaty::Color::White, shakmaty::Role::Knight);
+            ui.vertical(|ui| {
+                ui.label(theme::h1("Chess Coach"));
+                ui.label(theme::sub(format!("Versi {} · GPL-3.0 · gratis & open source", env!("CARGO_PKG_VERSION"))));
             });
         });
+        ui.add_space(12.0);
+        egui::Grid::new("about_grid").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {
+            ui.label(theme::caps("Repositori"));
+            ui.hyperlink_to("github.com/ahmadhdrtech/chess-coach", "https://github.com/ahmadhdrtech/chess-coach");
+            ui.end_row();
+            ui.label(theme::caps("Rilis & unduhan"));
+            ui.hyperlink_to("Halaman rilis", "https://github.com/ahmadhdrtech/chess-coach/releases");
+            ui.end_row();
+            ui.label(theme::caps("Lisensi"));
+            ui.label("GNU General Public License v3.0 — boleh dipakai, diubah, dan dibagikan; turunan juga harus GPL-3.0.");
+            ui.end_row();
+            ui.label(theme::caps("Engine"));
+            ui.label(if self.engine_name.is_empty() { "—".to_string() } else { self.engine_name.clone() });
+            ui.end_row();
+            ui.label(theme::caps("Huruf"));
+            ui.label("Poppins & Inter (SIL Open Font License 1.1), DejaVu Sans");
+            ui.end_row();
+            ui.label(theme::caps("Data"));
+            ui.label(theme::small(data_dir().display().to_string()));
+            ui.end_row();
+        });
+        ui.add_space(12.0);
+        if ui.add(egui::Button::new(theme::medium("♥  Dukung developer (QRIS)").color(theme::danger())).fill(theme::pal().danger_soft)).clicked() {
+            self.show_support = true;
+        }
     }
 
     /// Kartu grafis: GPU terdeteksi + saran engine.
     fn gpu_section(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Kartu grafis (GPU)").strong().size(15.0));
         let Some(r) = self.gpu.clone() else {
             ui.horizontal(|ui| {
                 ui.spinner();

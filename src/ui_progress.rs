@@ -29,6 +29,8 @@ pub struct ProgressState {
     pub unreviewed: usize,
     pub add_opening: String,
     pub note_edit: String,
+    /// 0 = Rencana, 1 = Perkembangan
+    pub view: u8,
 }
 
 /// Topik fokus yang bisa dipilih (kunci, label, penjelasan singkat)
@@ -145,22 +147,50 @@ impl App {
             self.reload_progress();
         }
         let mut act: Option<Act> = None;
-        egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().id_salt("progress_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                ui.label(RichText::new("Progres & Rencana Belajar").size(22.0).strong());
-                ui.label(RichText::new("Rencana disusun dari kesalahanmu sendiri (20 partai terakhir) dan area yang kamu pilih untuk diperdalam.").color(theme::TEXT_DIM));
-                ui.add_space(8.0);
-                ui.columns(2, |cols| {
-                    self.progress_today(&mut cols[0], &mut act);
-                    cols[0].add_space(8.0);
-                    self.progress_plan(&mut cols[0], &mut act);
-                    cols[0].add_space(8.0);
-                    self.progress_focus(&mut cols[0]);
-                    self.progress_stats(&mut cols[1]);
-                    cols[1].add_space(8.0);
-                    self.progress_training_menu(&mut cols[1], &mut act);
+        egui::CentralPanel::default().frame(theme::page_frame()).show(ctx, |ui| {
+            let mut view = self.progress.view;
+            theme::page_header(
+                ui,
+                "Progres & Rencana Belajar",
+                "Disusun dari kesalahanmu sendiri (20 partai terakhir) dan area yang kamu pilih untuk diperdalam.",
+                |ui| {
+                    theme::seg_w(ui, &mut view, &[(0u8, "Rencana"), (1u8, "Perkembangan")], 260.0);
+                },
+            );
+            self.progress.view = view;
+            let gap = 14.0;
+            if view == 0 {
+                theme::columns(ui, &[1.0, 1.25, 1.0], gap, |i, ui| match i {
+                    0 => {
+                        theme::section(ui, "Target hari ini", |ui| self.progress_today(ui, &mut act));
+                        ui.add_space(gap);
+                        theme::fill_section(ui, "Yang ingin kamu perdalam", 0.0, |_| {}, |ui| self.progress_focus(ui));
+                    }
+                    1 => {
+                        theme::fill_section(ui, "Rencana belajar minggu ini", 0.0, |_| {}, |ui| self.progress_plan(ui, &mut act));
+                    }
+                    _ => {
+                        theme::fill_section(ui, "Menu latihan", 0.0, |_| {}, |ui| self.progress_training_menu(ui, &mut act));
+                    }
                 });
-            });
+            } else {
+                let h = ui.available_height();
+                theme::columns(ui, &[1.2, 1.0, 1.0], gap, |i, ui| match i {
+                    0 => {
+                        theme::fixed_section(ui, "Akurasi per minggu", h * 0.55, |_| {}, |ui| self.progress_weekly(ui));
+                        ui.add_space(gap);
+                        theme::fill_section(ui, "Penguasaan drill", 0.0, |_| {}, |ui| self.progress_mastery(ui));
+                    }
+                    1 => {
+                        theme::fixed_section(ui, "Perubahan per kategori", h * 0.55, |_| {}, |ui| self.progress_change(ui));
+                        ui.add_space(gap);
+                        theme::fill_section(ui, "Pelajaran", 0.0, |_| {}, |ui| self.progress_lessons(ui));
+                    }
+                    _ => {
+                        theme::fill_section(ui, "Pembukaanmu", 0.0, |_| {}, |ui| self.progress_openings(ui));
+                    }
+                });
+            }
         });
         if let Some(a) = act {
             match a {
@@ -215,8 +245,7 @@ impl App {
 
     fn progress_today(&mut self, ui: &mut egui::Ui, act: &mut Option<Act>) {
         let (d, g, l) = self.progress.today;
-        theme::card(ui, |ui| {
-            ui.label(RichText::new("Hari ini").size(16.0).strong());
+        {
             let mut changed = false;
             let mut row = |ui: &mut egui::Ui,
                            label: &str,
@@ -225,30 +254,21 @@ impl App {
                            a: Act|
              -> Option<Act> {
                 let mut out = None;
+                let frac = (done as f32 / (*target).max(1) as f32).min(1.0);
                 ui.horizontal(|ui| {
-                    let frac = (done as f32 / (*target).max(1) as f32).min(1.0);
-                    let txt = format!("{}  {}/{}", label, done, target);
-                    ui.add(
-                        egui::ProgressBar::new(frac)
-                            .desired_width(230.0)
-                            .text(txt)
-                            .fill(if frac >= 1.0 {
-                                theme::GREEN
-                            } else {
-                                Color32::from_rgb(0x5d, 0x86, 0x35)
-                            }),
-                    );
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(target)
-                                .range(0..=100)
-                                .prefix("target "),
-                        )
-                        .changed();
-                    if ui.small_button("Mulai").clicked() {
-                        out = Some(a);
-                    }
+                    ui.label(theme::bold(label));
+                    ui.label(theme::number(format!("{}/{}", done, target), 15.0, if frac >= 1.0 { theme::accent() } else { theme::text() }));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Mulai").clicked() {
+                            out = Some(a);
+                        }
+                        changed |= ui
+                            .add(egui::DragValue::new(target).range(0..=100).prefix("target "))
+                            .changed();
+                    });
                 });
+                theme::progress(ui, frac, ui.available_width(), theme::accent());
+                ui.add_space(4.0);
                 out
             };
             let a1 = row(
@@ -278,7 +298,7 @@ impl App {
             if changed {
                 self.settings.save();
             }
-        });
+        }
     }
 
     fn progress_plan(&mut self, ui: &mut egui::Ui, act: &mut Option<Act>) {
@@ -290,12 +310,7 @@ impl App {
                 .partial_cmp(&impact(a))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        theme::card(ui, |ui| {
-            ui.label(
-                RichText::new("Rencana belajar minggu ini")
-                    .size(16.0)
-                    .strong(),
-            );
+        {
             let mut n = 0;
             let mut item = |ui: &mut egui::Ui, title: String, why: String, button: &str, a: Act| {
                 n += 1;
@@ -304,7 +319,7 @@ impl App {
                     ui.label(
                         RichText::new(format!("{}.", n))
                             .strong()
-                            .color(theme::GREEN),
+                            .color(theme::accent()),
                     );
                     if ui
                         .add_sized([92.0, 26.0], egui::Button::new(button))
@@ -316,7 +331,7 @@ impl App {
                         ui.set_max_width(ui.available_width());
                         ui.add(egui::Label::new(RichText::new(&title).strong()).wrap());
                         ui.add(
-                            egui::Label::new(RichText::new(&why).small().color(theme::TEXT_DIM))
+                            egui::Label::new(RichText::new(&why).small().color(theme::dim()))
                                 .wrap(),
                         );
                     });
@@ -419,21 +434,16 @@ impl App {
                 }
             }
             item(ui, "Main 1 partai dengan pelatih aktif".into(), "Peringatan ancaman + petunjuk bertahap; terapkan kebiasaan cek skak–makan–ancaman di tiap langkah.".into(), "Main", Act::PlayCoached);
-        });
+        }
     }
 
     fn progress_focus(&mut self, ui: &mut egui::Ui) {
         let mut set: Option<(String, bool)> = None;
-        theme::card(ui, |ui| {
-            ui.label(
-                RichText::new("Yang ingin kamu perdalam")
-                    .size(16.0)
-                    .strong(),
-            );
+        {
             ui.label(
                 RichText::new("Pilihanmu masuk ke rencana belajar di atas.")
                     .small()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::dim()),
             );
             for (k, label, why) in FOCUS_TOPICS {
                 let mut on = self.progress.focus.iter().any(|f| f.0 == k);
@@ -445,7 +455,7 @@ impl App {
             ui.horizontal(|ui| {
                 let fams = crate::openings::book().families();
                 egui::ComboBox::from_id_salt("focus_opening")
-                    .width(240.0)
+                    .width(ui.available_width() - 90.0)
                     .selected_text(if self.progress.add_opening.is_empty() {
                         "Tambah pembukaan…".to_string()
                     } else {
@@ -481,7 +491,7 @@ impl App {
                     }
                 });
             }
-        });
+        }
         if let Some((k, on)) = set {
             if let Some(db) = &self.db {
                 if on {
@@ -494,14 +504,13 @@ impl App {
         }
     }
 
-    fn progress_stats(&mut self, ui: &mut egui::Ui) {
+    fn progress_weekly(&mut self, ui: &mut egui::Ui) {
         let p = &self.progress;
-        theme::card(ui, |ui| {
-            ui.label(RichText::new("Akurasi per minggu").size(16.0).strong());
+        {
             if p.weekly.is_empty() {
                 ui.label(
                     RichText::new("Belum ada partai yang direview dalam 12 minggu terakhir.")
-                        .color(theme::TEXT_DIM),
+                        .color(theme::dim()),
                 );
             } else {
                 let pts: PlotPoints = p
@@ -533,7 +542,7 @@ impl App {
                         pu.bar_chart(BarChart::new(bars).name("kesalahan serius/partai ×10"));
                         pu.line(
                             Line::new(pts)
-                                .color(theme::GREEN)
+                                .color(theme::accent())
                                 .width(2.5_f32)
                                 .name("akurasi"),
                         );
@@ -541,23 +550,25 @@ impl App {
                 let last = p.weekly.last().unwrap();
                 ui.label(RichText::new(format!("Minggu terakhir ({}): {} partai, akurasi {:.1}%, {:.1} kesalahan serius per partai.", last.0, last.1, last.2, last.3)).small());
             }
-        });
-        ui.add_space(8.0);
-        theme::card(ui, |ui| {
+        }
+    }
+
+    fn progress_change(&mut self, ui: &mut egui::Ui) {
+        let p = &self.progress;
+        {
             let (nr, np, rows) = &p.change;
-            ui.label(RichText::new("Perubahan per kategori").size(16.0).strong());
             ui.label(
                 RichText::new(format!(
                     "Kesalahan per partai: {} partai terbaru vs {} sebelumnya.",
                     nr, np
                 ))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
             );
             if *np == 0 {
                 ui.label(
                     RichText::new("Butuh minimal 11 partai yang direview untuk perbandingan.")
-                        .color(theme::TEXT_DIM),
+                        .color(theme::dim()),
                 );
             }
             egui::Grid::new("cat_change")
@@ -572,18 +583,18 @@ impl App {
                         ui.label(c.label());
                         ui.label(format!("{:.2}", now));
                         ui.label(if *np > 0 {
-                            RichText::new(format!("{:.2}", before)).color(theme::TEXT_DIM)
+                            RichText::new(format!("{:.2}", before)).color(theme::dim())
                         } else {
                             RichText::new("")
                         });
                         if *np > 0 {
                             let d = now - before;
                             let (t, col) = if d < -0.05 {
-                                ("▼ membaik", theme::GREEN)
+                                ("▼ membaik", theme::accent())
                             } else if d > 0.05 {
                                 ("▲ memburuk", Color32::from_rgb(220, 90, 70))
                             } else {
-                                ("= tetap", theme::TEXT_DIM)
+                                ("= tetap", theme::dim())
                             };
                             ui.label(RichText::new(t).color(col));
                         } else {
@@ -592,11 +603,13 @@ impl App {
                         ui.end_row();
                     }
                 });
-        });
-        ui.add_space(8.0);
-        theme::card(ui, |ui| {
+        }
+    }
+
+    fn progress_mastery(&mut self, ui: &mut egui::Ui) {
+        let p = &self.progress;
+        {
             let (total, mastered, learning, fresh) = p.mastery;
-            ui.label(RichText::new("Penguasaan drill").size(16.0).strong());
             ui.label(format!("{} posisi · {} dikuasai (benar 3× berturut) · {} sedang dipelajari · {} belum pernah benar", total, mastered, learning, fresh));
             let t = total.max(1) as f32;
             let (rect, _) = ui
@@ -607,7 +620,7 @@ impl App {
             pnt.rect_filled(rect, 3.0, Color32::from_rgb(70, 66, 62));
             let mut r1 = rect;
             r1.set_width(w1);
-            pnt.rect_filled(r1, 3.0, theme::GREEN);
+            pnt.rect_filled(r1, 3.0, theme::accent());
             let mut r2 = rect;
             r2.min.x += w1;
             r2.set_width(w2);
@@ -627,7 +640,7 @@ impl App {
                     .activity
                     .iter()
                     .enumerate()
-                    .map(|(i, a)| Bar::new(i as f64, a.2 as f64).width(0.6).fill(theme::GREEN))
+                    .map(|(i, a)| Bar::new(i as f64, a.2 as f64).width(0.6).fill(theme::accent()))
                     .collect();
                 Plot::new("drill_act")
                     .height(80.0)
@@ -643,13 +656,15 @@ impl App {
                 ui.label(
                     RichText::new("Drill 14 hari terakhir (abu-abu = dicoba, hijau = berhasil)")
                         .small()
-                        .color(theme::TEXT_DIM),
+                        .color(theme::dim()),
                 );
             }
-        });
-        ui.add_space(8.0);
-        theme::card(ui, |ui| {
-            ui.label(RichText::new("Pelajaran").size(16.0).strong());
+        }
+    }
+
+    fn progress_lessons(&mut self, ui: &mut egui::Ui) {
+        let p = &self.progress;
+        {
             for c in &crate::content::content().courses {
                 let done = c
                     .lessons
@@ -662,12 +677,14 @@ impl App {
                         .text(format!("{}  {}/{}", c.title, done, n)),
                 );
             }
-        });
-        ui.add_space(8.0);
-        theme::card(ui, |ui| {
-            ui.label(RichText::new("Pembukaanmu").size(16.0).strong());
+        }
+    }
+
+    fn progress_openings(&mut self, ui: &mut egui::Ui) {
+        let p = &self.progress;
+        {
             if p.openings.is_empty() {
-                ui.label(RichText::new("Belum ada partai di arsip.").color(theme::TEXT_DIM));
+                ui.label(RichText::new("Belum ada partai di arsip.").color(theme::dim()));
             }
             egui::Grid::new("open_stats")
                 .num_columns(5)
@@ -675,11 +692,11 @@ impl App {
                 .spacing([12.0, 3.0])
                 .show(ui, |ui| {
                     for h in ["Pembukaan", "Partai", "M-S-K", "Akurasi", "Kuis"] {
-                        ui.label(RichText::new(h).small().color(theme::TEXT_DIM));
+                        ui.label(RichText::new(h).small().color(theme::dim()));
                     }
                     ui.end_row();
                     for o in p.openings.iter().take(10) {
-                        ui.add_sized([200.0, 18.0], egui::Label::new(&o.0).truncate());
+                        theme::cell(ui, 150.0, o.0.as_str());
                         ui.label(o.1.to_string());
                         ui.label(format!("{}-{}-{}", o.2, o.3, o.4));
                         ui.label(if o.5 > 0.0 {
@@ -700,16 +717,12 @@ impl App {
                         ui.end_row();
                     }
                 });
-        });
+        }
     }
 
     fn progress_training_menu(&mut self, ui: &mut egui::Ui, act: &mut Option<Act>) {
-        theme::card(ui, |ui| {
-            ui.label(RichText::new("Menu latihan").size(16.0).strong());
-            egui::Grid::new("train_menu")
-                .num_columns(2)
-                .spacing([8.0, 8.0])
-                .show(ui, |ui| {
+        {
+            {
                     let items: [(&str, &str, fn() -> Act); 8] = [
                         (
                             "🔁 Drill kesalahanku",
@@ -746,19 +759,14 @@ impl App {
                         }),
                         ("📁 Arsip", "Buka/impor partai", || Act::Tab(Tab::Archive)),
                     ];
-                    for (i, (t, d, f)) in items.iter().enumerate() {
-                        let r = ui
-                            .add_sized([230.0, 40.0], egui::Button::new(RichText::new(*t).strong()))
-                            .on_hover_text(*d);
-                        if r.clicked() {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    for (t, d, f) in items.iter() {
+                        if theme::tile(ui, t, d).clicked() {
                             *act = Some(f());
                         }
-                        if i % 2 == 1 {
-                            ui.end_row();
-                        }
                     }
-                });
-        });
+                }
+        }
     }
 }
 

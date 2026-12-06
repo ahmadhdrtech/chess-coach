@@ -44,30 +44,9 @@ mod ui_settings;
 mod ui_stats;
 
 use eframe::egui;
-use std::sync::Arc;
 
 fn setup_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "dejavu".to_owned(),
-        Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/DejaVuSans.ttf"
-        ))),
-    );
-    // Font khusus papan (glyph buah catur)
-    fonts.families.insert(
-        egui::FontFamily::Name("chess".into()),
-        vec!["dejavu".to_owned()],
-    );
-    // Fallback untuk simbol (★ ⚠ ♞ dll.) di teks biasa
-    for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts
-            .families
-            .entry(fam)
-            .or_default()
-            .push("dejavu".to_owned());
-    }
-    ctx.set_fonts(fonts);
+    theme::setup_fonts(ctx);
 }
 
 /// Mode baris-perintah: `chess-coach --analyze partai.pgn [--user nama] [--depth 14]`
@@ -297,11 +276,27 @@ fn main() -> eframe::Result<()> {
     if args.iter().any(|a| a == "--export") {
         std::process::exit(cli_export(&args));
     }
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Chess Coach")
+        .with_inner_size([1440.0, 900.0])
+        .with_min_inner_size([1024.0, 680.0]);
+    if let Ok(pm) = tiny_skia::Pixmap::decode_png(include_bytes!("../assets/icon/icon256.png")) {
+        let rgba: Vec<u8> = pm
+            .pixels()
+            .iter()
+            .flat_map(|p| {
+                let c = p.demultiply();
+                [c.red(), c.green(), c.blue(), c.alpha()]
+            })
+            .collect();
+        viewport = viewport.with_icon(egui::IconData {
+            rgba,
+            width: pm.width(),
+            height: pm.height(),
+        });
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Chess Coach")
-            .with_inner_size([1400.0, 900.0])
-            .with_min_inner_size([1000.0, 680.0]),
+        viewport,
         ..Default::default()
     };
     eframe::run_native(

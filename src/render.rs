@@ -6,8 +6,9 @@ use ab_glyph::{Font, FontRef, OutlineCurve};
 use shakmaty::{Board, Color, Role, Square};
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
 
-static REGULAR: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
-static BOLD: &[u8] = include_bytes!("../assets/DejaVuSans-Bold.ttf");
+static REGULAR: &[u8] = include_bytes!("../assets/fonts/ChessCoachSans-Regular.ttf");
+static BOLD: &[u8] = include_bytes!("../assets/fonts/ChessCoachSans-SemiBold.ttf");
+static DISPLAY: &[u8] = include_bytes!("../assets/fonts/Poppins-Bold.ttf");
 
 pub type Rgba = [u8; 4];
 
@@ -40,6 +41,10 @@ pub const BLUE: Rgba = [40, 110, 200, 190];
 
 fn font(bold: bool) -> FontRef<'static> {
     FontRef::try_from_slice(if bold { BOLD } else { REGULAR }).expect("font tertanam")
+}
+
+fn font_display() -> FontRef<'static> {
+    FontRef::try_from_slice(DISPLAY).expect("font tertanam")
 }
 
 fn paint(c: Rgba) -> Paint<'static> {
@@ -702,4 +707,175 @@ mod tests {
         .unwrap();
         let _ = Chess::default().turn();
     }
+}
+
+
+// ---------------------------------------------------------------------------
+// Sampul & bingkai dukungan untuk dokumen ekspor
+// ---------------------------------------------------------------------------
+
+/// Teks besar dengan Poppins Bold (judul sampul).
+fn draw_display(pm: &mut Pixmap, s: &str, px: f32, x: f32, y: f32, color: Rgba) {
+    let f = font_display();
+    let mut cx = x;
+    let mut pb = PathBuilder::new();
+    for ch in s.chars() {
+        cx += glyph_outline(&f, ch, px, cx, y, &mut pb);
+    }
+    if let Some(path) = pb.finish() {
+        pm.fill_path(&path, &paint(color), FillRule::Winding, Transform::identity(), None);
+    }
+}
+
+/// Potong teks agar muat lebar `max` (tambah "…").
+fn fit_text(s: &str, px: f32, bold: bool, max: f32) -> String {
+    if text_width(s, px, bold) <= max {
+        return s.to_string();
+    }
+    let mut out: String = s.to_string();
+    while !out.is_empty() && text_width(&format!("{}…", out), px, bold) > max {
+        out.pop();
+    }
+    format!("{}…", out.trim_end())
+}
+
+/// Data partai untuk sampul.
+pub struct CoverInfo {
+    pub white: String,
+    pub black: String,
+    pub result: String,
+    pub date: String,
+    pub opening: String,
+    pub moves: usize,
+    pub acc_white: f64,
+    pub acc_black: f64,
+    pub focus: String,
+    pub standard: String,
+    pub version: String,
+    pub you: Option<Color>,
+}
+
+/// Sampul A4 (1240 × 1754 px ≈ 150 dpi): pita hijau bermotif papan, judul, papan posisi
+/// akhir, lalu kartu informasi partai.
+pub fn cover_img(info: &CoverInfo, final_board: &Board, flipped: bool) -> Pixmap {
+    let (w, h) = (1240u32, 1754u32);
+    let (wf, hf) = (w as f32, h as f32);
+    let mut pm = Pixmap::new(w, h).unwrap();
+    pm.fill(tiny_skia::Color::from_rgba8(0xf6, 0xf7, 0xf3, 255));
+    // Pita atas
+    let band = hf * 0.56;
+    fill_rect(&mut pm, 0.0, 0.0, wf, band, [0x1d, 0x33, 0x14, 255]);
+    // Motif papan samar di kanan atas
+    let cell = 62.0;
+    for r in 0..9 {
+        for c in 0..9 {
+            if (r + c) % 2 == 0 {
+                let x = wf - 9.0 * cell + c as f32 * cell;
+                let y = r as f32 * cell - 20.0;
+                let a = (30.0 - (8 - c) as f32 * 3.0 - r as f32 * 2.5).max(0.0) as u8;
+                fill_rect(&mut pm, x, y, cell, cell, [0x9a, 0xcb, 0x63, a]);
+            }
+        }
+    }
+    fill_rect(&mut pm, 0.0, band - 10.0, wf, 10.0, [0x84, 0xb8, 0x4e, 255]);
+    // Logo
+    let m = 96.0;
+    rounded_rect(&mut pm, m, 96.0, 84.0, 84.0, 20.0, [0x84, 0xb8, 0x4e, 255]);
+    crate::pieces::draw_on(&mut pm, Color::White, Role::Knight, m + 6.0, 102.0, 72.0);
+    draw_text(&mut pm, "CHESS COACH", 26.0, m + 108.0, 132.0, 0, [0xe8, 0xf2, 0xdc, 255], true);
+    draw_text(&mut pm, "Pelatih catur desktop · open source", 20.0, m + 108.0, 164.0, 0, [0xa9, 0xc4, 0x8f, 255], false);
+    // Judul
+    draw_display(&mut pm, "Game", 150.0, m, 420.0, [255, 255, 255, 255]);
+    draw_display(&mut pm, "Review", 150.0, m, 570.0, [0x9a, 0xcb, 0x63, 255]);
+    draw_text(&mut pm, "Analisis partai, momen penting,", 30.0, m, 650.0, 0, [0xd8, 0xe6, 0xcc, 255], false);
+    draw_text(&mut pm, "dan rencana latihan", 30.0, m, 692.0, 0, [0xd8, 0xe6, 0xcc, 255], false);
+    // Papan posisi akhir
+    let bsize = 430u32;
+    let spec = BoardSpec {
+        flipped,
+        last_move: None,
+        arrows: vec![],
+        marks: vec![],
+        badge: None,
+    };
+    let b = board_img(final_board, &spec, bsize);
+    let bx = (wf - m - bsize as f32) as i32;
+    let by = (band - bsize as f32 * 0.62) as i32;
+    rounded_rect(&mut pm, bx as f32 - 10.0, by as f32 - 10.0, bsize as f32 + 20.0, bsize as f32 + 20.0, 18.0, [255, 255, 255, 255]);
+    pm.draw_pixmap(bx, by, b.as_ref(), &tiny_skia::PixmapPaint::default(), Transform::identity(), None);
+    draw_text(&mut pm, "Posisi akhir", 20.0, bx as f32 + bsize as f32 / 2.0, by as f32 + bsize as f32 + 46.0, 1, [0x6b, 0x72, 0x6b, 255], false);
+    // Pemain (kolom kiri, di bawah pita)
+    let ink: Rgba = [0x1b, 0x1f, 0x22, 255];
+    let dim: Rgba = [0x6b, 0x72, 0x6b, 255];
+    let green: Rgba = [0x4f, 0x87, 0x24, 255];
+    let maxw = wf - 2.0 * m - bsize as f32 - 60.0;
+    let you = |c: Color| if info.you == Some(c) { "  (kamu)" } else { "" };
+    let y0 = band + 50.0;
+    draw_text(&mut pm, "PUTIH", 21.0, m, y0 + 22.0, 0, dim, true);
+    draw_text(&mut pm, &fit_text(&format!("{}{}", info.white, you(Color::White)), 44.0, true, maxw), 44.0, m, y0 + 74.0, 0, ink, true);
+    draw_text(&mut pm, "HITAM", 21.0, m, y0 + 130.0, 0, dim, true);
+    draw_text(&mut pm, &fit_text(&format!("{}{}", info.black, you(Color::Black)), 44.0, true, maxw), 44.0, m, y0 + 182.0, 0, ink, true);
+    // Hasil (kolom kanan, di bawah papan)
+    let rx = bx as f32 + bsize as f32 / 2.0;
+    let ry = by as f32 + bsize as f32 + 74.0;
+    rounded_rect(&mut pm, rx - 110.0, ry, 220.0, 72.0, 18.0, [0x1d, 0x33, 0x14, 255]);
+    draw_text(&mut pm, &info.result, 36.0, rx, ry + 49.0, 1, [255, 255, 255, 255], true);
+    // Pembukaan
+    let oy = y0 + 250.0;
+    if !info.opening.is_empty() {
+        draw_text(&mut pm, "PEMBUKAAN", 21.0, m, oy, 0, dim, true);
+        draw_text(&mut pm, &fit_text(&info.opening, 32.0, true, wf - 2.0 * m), 32.0, m, oy + 46.0, 0, ink, true);
+    }
+    // Kartu info
+    let cy = oy + 90.0;
+    let ch = hf - 150.0 - cy;
+    rounded_rect(&mut pm, m, cy, wf - 2.0 * m, ch, 24.0, [255, 255, 255, 255]);
+    let cols = [m + 40.0, m + 40.0 + (wf - 2.0 * m) / 3.0, m + 40.0 + 2.0 * (wf - 2.0 * m) / 3.0];
+    let cw = (wf - 2.0 * m) / 3.0 - 60.0;
+    let field = |pm: &mut Pixmap, x: f32, y: f32, label: &str, value: &str, color: Rgba| {
+        draw_text(pm, label, 19.0, x, y, 0, dim, true);
+        draw_text(pm, &fit_text(value, 30.0, true, cw), 30.0, x, y + 44.0, 0, color, true);
+    };
+    let r1 = cy + ch * 0.30;
+    let r2 = cy + ch * 0.70;
+    field(&mut pm, cols[0], r1, "TANGGAL", if info.date.is_empty() { "—" } else { &info.date }, ink);
+    field(&mut pm, cols[1], r1, "LANGKAH", &info.moves.to_string(), ink);
+    field(&mut pm, cols[2], r1, "STANDAR", &info.standard, ink);
+    field(&mut pm, cols[0], r2, "AKURASI PUTIH", &format!("{:.1}%", info.acc_white), green);
+    field(&mut pm, cols[1], r2, "AKURASI HITAM", &format!("{:.1}%", info.acc_black), green);
+    field(&mut pm, cols[2], r2, "FOKUS", &info.focus, ink);
+    // Kaki
+    fill_rect(&mut pm, m, hf - 120.0, wf - 2.0 * m, 2.0, [0xdc, 0xdf, 0xd8, 255]);
+    draw_text(&mut pm, &format!("Dibuat dengan Chess Coach {}", info.version), 20.0, m, hf - 76.0, 0, dim, false);
+    draw_text(&mut pm, "github.com/ahmadhdrtech/chess-coach", 20.0, wf - m, hf - 76.0, 2, green, true);
+    pm
+}
+
+/// QRIS di dalam bingkai berdesain (kartu hijau, panel putih, judul & keterangan).
+pub fn support_card_img(qris: &Pixmap) -> Pixmap {
+    let (w, h) = (900u32, 1240u32);
+    let (wf, hf) = (w as f32, h as f32);
+    let mut pm = Pixmap::new(w, h).unwrap();
+    pm.fill(tiny_skia::Color::from_rgba8(0, 0, 0, 0));
+    rounded_rect(&mut pm, 0.0, 0.0, wf, hf, 40.0, [0x1d, 0x33, 0x14, 255]);
+    rounded_rect(&mut pm, 0.0, 0.0, wf, 14.0 + 40.0, 40.0, [0x84, 0xb8, 0x4e, 255]);
+    fill_rect(&mut pm, 0.0, 30.0, wf, 30.0, [0x1d, 0x33, 0x14, 255]);
+    rounded_rect(&mut pm, wf / 2.0 - 40.0, 70.0, 80.0, 80.0, 20.0, [0x84, 0xb8, 0x4e, 255]);
+    crate::pieces::draw_on(&mut pm, Color::White, Role::Knight, wf / 2.0 - 34.0, 76.0, 68.0);
+    draw_text(&mut pm, "Dukung Chess Coach", 46.0, wf / 2.0, 214.0, 1, [255, 255, 255, 255], true);
+    draw_text(&mut pm, "Gratis & open source — dukunganmu membantu pengembangan.", 22.0, wf / 2.0, 258.0, 1, [0xc8, 0xdc, 0xb6, 255], false);
+    // Panel putih + QRIS
+    let px = 90.0;
+    let py = 300.0;
+    let pw = wf - 2.0 * px;
+    let ph = hf - py - 150.0;
+    rounded_rect(&mut pm, px, py, pw, ph, 28.0, [255, 255, 255, 255]);
+    let (qw, qh) = (qris.width() as f32, qris.height() as f32);
+    let sc = ((pw - 60.0) / qw).min((ph - 60.0) / qh);
+    let tx = px + (pw - qw * sc) / 2.0;
+    let ty = py + (ph - qh * sc) / 2.0;
+    pm.draw_pixmap(0, 0, qris.as_ref(), &tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bicubic, ..Default::default() }, Transform::from_row(sc, 0.0, 0.0, sc, tx, ty), None);
+    draw_text(&mut pm, "Pindai dengan aplikasi bank atau e-wallet apa pun yang mendukung QRIS", 21.0, wf / 2.0, hf - 92.0, 1, [0xe8, 0xf2, 0xdc, 255], false);
+    draw_text(&mut pm, "Terima kasih!", 26.0, wf / 2.0, hf - 50.0, 1, [0x9a, 0xcb, 0x63, 255], true);
+    pm
 }

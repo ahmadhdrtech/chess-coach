@@ -23,6 +23,9 @@ pengguna tunduk pada lisensinya masing-masing.
 | Gambar bidak "cburnett" (`assets/pieces/`) | Colin M.L. Burnett | GPL-2.0-or-later | https://github.com/lichess-org/lila (public/piece/cburnett) |
 | Database nama pembukaan (`assets/openings/`) | Kontributor lichess-org/chess-openings | CC0-1.0 | https://github.com/lichess-org/chess-openings |
 | Font DejaVu Sans & DejaVu Sans Bold (`assets/`) | DejaVu fonts team, berbasis Bitstream Vera | Bitstream Vera License + domain publik | https://dejavu-fonts.github.io |
+| Font Poppins (`assets/fonts/Poppins-*.ttf`) — judul di aplikasi & dokumen ekspor | The Poppins Project Authors (Indian Type Foundry) | SIL Open Font License 1.1 (`assets/fonts/OFL-Poppins.txt`) | https://github.com/itfoundry/Poppins |
+| Font Inter (`assets/fonts/Inter-*.otf`) — teks isi di aplikasi | The Inter Project Authors (Rasmus Andersson) | SIL Open Font License 1.1 (`assets/fonts/OFL-Inter.txt`) | https://github.com/rsms/inter |
+| Font "Chess Coach Sans" (`assets/fonts/ChessCoachSans-*.ttf`) — teks dokumen PDF | Turunan Poppins + simbol (panah, centang, bintang) dari DejaVu Sans, dibuat dengan `tools/build_fonts.py`; diganti nama sesuai OFL | SIL Open Font License 1.1 + Bitstream Vera License | — |
 
 ## Pustaka Rust (crate) utama
 

@@ -29,8 +29,13 @@ pub struct Row {
     pub sub: Vec<Vec<Token>>,
 }
 
-const ROW_H: f32 = 26.0;
-const NUM_W: f32 = 44.0;
+const ROW_H: f32 = 24.0;
+const NUM_W: f32 = 40.0;
+
+/// Tinggi tabel langkah untuk `n` baris (tinggi tetap, sisanya digulir).
+pub fn height_for(n: usize) -> f32 {
+    n as f32 * ROW_H + 8.0
+}
 
 fn cell_ui(
     ui: &mut egui::Ui,
@@ -54,38 +59,32 @@ fn cell_ui(
             egui::Align2::LEFT_CENTER,
             "…",
             FontId::proportional(14.0),
-            theme::TEXT_DIM,
+            theme::dim(),
         );
         return;
     };
     let sel = selected == Some(c.key);
     if sel {
-        ui.painter()
-            .rect_filled(rect, 4.0, Color32::from_rgb(0x4b, 0x48, 0x47));
+        ui.painter().rect_filled(rect, 5.0, theme::pal().accent_soft);
         ui.painter().line_segment(
             [
                 rect.left_bottom() + egui::vec2(2.0, 0.0),
                 rect.right_bottom() - egui::vec2(2.0, 0.0),
             ],
-            egui::Stroke::new(2.0_f32, theme::GREEN),
+            egui::Stroke::new(2.0_f32, theme::accent()),
         );
         if scroll {
             resp.scroll_to_me(Some(egui::Align::Center));
         }
     } else if resp.hovered() {
-        ui.painter()
-            .rect_filled(rect, 4.0, Color32::from_rgb(0x3a, 0x38, 0x35));
+        ui.painter().rect_filled(rect, 5.0, theme::pal().card_hi);
     }
-    let col = c.color.unwrap_or(if sel {
-        Color32::WHITE
-    } else {
-        Color32::from_rgb(0xe6, 0xe6, 0xe6)
-    });
+    let col = c.color.unwrap_or(theme::text());
     ui.painter().text(
         rect.left_center() + egui::vec2(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
         &c.san,
-        FontId::proportional(14.5),
+        FontId::new(14.0, theme::fam(if sel { "semibold" } else { "medium" })),
         col,
     );
     if resp
@@ -111,19 +110,22 @@ pub fn show(
     let scroll = prev != selected;
     ui.data_mut(|d| d.insert_temp(mem_id, selected));
     egui::Frame::new()
-        .fill(theme::PANEL_HEAD)
-        .corner_radius(4.0)
+        .fill(theme::sunken())
+        .corner_radius(8.0)
         .inner_margin(egui::Margin::symmetric(4, 4))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.set_height(height - 8.0);
             if rows.is_empty() {
-                ui.label(RichText::new("Belum ada langkah.").color(theme::TEXT_DIM));
+                ui.centered_and_justified(|ui| {
+                    ui.label(theme::small("Belum ada langkah"));
+                });
                 return;
             }
             egui::ScrollArea::vertical()
                 .id_salt(("movelist", id))
-                .max_height(height)
-                .auto_shrink([false, true])
+                .max_height(height - 8.0)
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
                     let w = ui.available_width();
@@ -132,11 +134,7 @@ pub fn show(
                         let (row_rect, _) =
                             ui.allocate_exact_size(egui::vec2(w, ROW_H), Sense::hover());
                         if i % 2 == 1 {
-                            ui.painter().rect_filled(
-                                row_rect,
-                                0.0,
-                                Color32::from_rgb(0x23, 0x22, 0x1f),
-                            );
+                            ui.painter().rect_filled(row_rect, 0.0, theme::pal().row_alt);
                         }
                         let mut child = ui.new_child(
                             egui::UiBuilder::new()
@@ -150,8 +148,8 @@ pub fn show(
                             nr.left_center() + egui::vec2(8.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             format!("{}.", r.num),
-                            FontId::proportional(13.5),
-                            theme::TEXT_DIM,
+                            FontId::proportional(13.0),
+                            theme::muted(),
                         );
                         cell_ui(
                             &mut child,
@@ -179,15 +177,15 @@ pub fn show(
                                     match t {
                                         Token::Text(s) => {
                                             ui.label(
-                                                RichText::new(s).small().color(theme::TEXT_DIM),
+                                                RichText::new(s).small().color(theme::dim()),
                                             );
                                         }
                                         Token::Move(c) => {
                                             let sel = selected == Some(c.key);
                                             let rt = RichText::new(&c.san).small().color(if sel {
-                                                Color32::WHITE
+                                                theme::text()
                                             } else {
-                                                c.color.unwrap_or(Color32::from_rgb(140, 175, 215))
+                                                c.color.unwrap_or(theme::info())
                                             });
                                             let resp = ui.selectable_label(sel, rt);
                                             if sel && scroll {

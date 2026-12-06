@@ -114,6 +114,8 @@ pub enum Block {
     Keep(f32),
     /// Tempat daftar isi
     Toc,
+    /// Sampul satu halaman penuh
+    Cover(Pic),
 }
 
 pub const INK: Rgb = [0x22, 0x22, 0x22];
@@ -447,57 +449,83 @@ pub fn build(a: &GameAnalysis, opt: &Options) -> Vec<Block> {
         .identify(&positions)
         .map(|(o, k)| (format!("{} {}", o.eco, o.name), k));
 
-    // ---------- Halaman judul ----------
-    out.push(Block::Title("Game Review".into()));
-    out.push(Block::Para(vec![
-        Run::b(format!("{}  vs  {}", info.white, info.black)).sz(15.0),
-        Run::b(format!("    {}", info.result)).sz(15.0).c(BRAND),
-    ]));
-    let mut meta = Vec::new();
-    if !info.date.is_empty() && info.date != "????.??.??" {
-        meta.push(format!("Tanggal: {}", info.date));
-    }
-    if let Some((o, _)) = &opening {
-        meta.push(format!("Pembukaan: {}", o));
-    }
-    meta.push(format!("{} langkah", a.moves.len().div_ceil(2)));
-    meta.push(format!("Standar penilaian: {}", opt.standard));
-    if let Some(c) = user {
-        meta.push(format!("Kamu bermain {}", features::color_name(c)));
-    }
-    let focus_txt = match (opt.focus, user) {
-        (_, None) => "Fokus analisis: kedua pemain".to_string(),
-        (Focus::Me, Some(c)) => format!("Fokus analisis: langkahmu ({})", features::color_name(c)),
-        (Focus::Opponent, Some(c)) => format!(
-            "Fokus analisis: langkah lawan ({})",
-            features::color_name(!c)
-        ),
-        (Focus::Both, _) => "Fokus analisis: kedua pemain".to_string(),
+    // ---------- Sampul ----------
+    let final_pos = positions.last().cloned().unwrap_or_default();
+    let focus_short = match (opt.focus, user) {
+        (_, None) | (Focus::Both, _) => "Kedua pemain".to_string(),
+        (Focus::Me, Some(_)) => "Langkahmu".to_string(),
+        (Focus::Opponent, Some(_)) => "Langkah lawan".to_string(),
     };
-    meta.push(focus_txt);
-    out.push(Block::Para(vec![Run::t(meta.join("  ·  ")).c(DIM).sz(9.0)]));
-    out.push(Block::Rule(BRAND));
-    if !a.moves.is_empty() && a.moves.iter().all(|m| m.best_pv.is_empty()) {
-        out.push(Block::Callout {
-            color: ORANGE,
-            title: "Review versi lama".into(),
-            body: vec![vec![
-                Run::t("Penjelasan variasinya terbatas. Tekan ").sz(9.5),
-                Run::b("Review ulang").sz(9.5),
-                Run::t(" di aplikasi lalu ekspor lagi untuk analisis lengkap.").sz(9.5),
-            ]],
-        });
-    }
+    let date = if info.date.is_empty() || info.date.contains('?') { String::new() } else { info.date.clone() };
+    out.push(Block::Cover(Pic {
+        img: render::cover_img(
+            &render::CoverInfo {
+                white: info.white.clone(),
+                black: info.black.clone(),
+                result: info.result.clone(),
+                date: date.clone(),
+                opening: opening.as_ref().map(|o| o.0.clone()).unwrap_or_default(),
+                moves: a.moves.len().div_ceil(2),
+                acc_white: a.accuracy_white,
+                acc_black: a.accuracy_black,
+                focus: focus_short.clone(),
+                standard: opt.standard.clone(),
+                version: format!("v{}", env!("CARGO_PKG_VERSION")),
+                you: user,
+            },
+            final_pos.board(),
+            flipped,
+        ),
+        width_mm: 182.0,
+    }));
+    out.push(Block::PageBreak);
 
-    // Yang harus diperhatikan
-    let attention = attention_points(a, &sides);
-    if !attention.is_empty() {
-        out.push(Block::Callout {
-            color: RED,
-            title: "Yang harus diperhatikan".into(),
-            body: attention,
-        });
+    // ---------- Kata pengantar ----------
+    out.push(Block::H {
+        level: 1,
+        text: "Kata pengantar".into(),
+        color: BRAND,
+        id: Some("pengantar".into()),
+    });
+    let who = match user {
+        Some(c) => format!("kamu bermain {}", features::color_name(c)),
+        None => "kedua pemain dinilai bersama".into(),
+    };
+    out.push(Block::Para(vec![
+        Run::t("Dokumen ini merangkum partai "),
+        Run::b(format!("{} vs {}", info.white, info.black)),
+        Run::t(format!(
+            "{} — {}. Tujuannya bukan menghafal variasi, melainkan melatih kepekaan: melihat ancaman lebih awal, menghitung lebih tepat, dan memilih rencana yang memenangkan partai.",
+            if date.is_empty() { String::new() } else { format!(" ({})", date) },
+            who
+        )),
+    ]));
+    out.push(Block::Para(vec![Run::t(format!(
+        "Setiap langkah dinilai dengan engine catur (Stockfish) memakai standar {}. Fokus analisis: {}.",
+        opt.standard,
+        focus_short.to_lowercase()
+    ))]));
+    out.push(Block::Label("CARA MEMBACA DOKUMEN INI".into(), BRAND));
+    for (t, d) in [
+        ("Bab 1 · Ringkasan partai", " — akurasi, jumlah kesalahan, dan grafik keunggulan dari awal sampai akhir."),
+        ("Bab 2 · Ringkasan pelatih", " — kebiasaan yang paling merugikan dan apa yang perlu dilatih."),
+        ("Bab 3 · Momen penting", " — posisi kunci: apa yang terjadi, langkah yang lebih baik, dan alasannya langkah demi langkah."),
+        ("Bab terakhir · Notasi partai", " — seluruh langkah dengan tanda klasifikasi."),
+    ] {
+        out.push(Block::Bullet(vec![Run::b(t), Run::t(d)]));
     }
+    out.push(Block::Para(vec![
+        Run::t("Warna: ").c(DIM).sz(9.0),
+        Run::b("hijau").c(GREEN).sz(9.0),
+        Run::t(" = langkah yang lebih baik / peluang, ").c(DIM).sz(9.0),
+        Run::b("merah").c(RED).sz(9.0),
+        Run::t(" = kesalahan dan ancaman lawan, ").c(DIM).sz(9.0),
+        Run::b("oranye").c(ORANGE).sz(9.0),
+        Run::t(" = hal yang perlu diwaspadai. Di PDF, judul di daftar isi bisa diklik.").c(DIM).sz(9.0),
+    ]));
+    out.push(Block::PageBreak);
+
+    // ---------- Daftar isi ----------
     out.push(Block::H {
         level: 1,
         text: "Daftar isi".into(),
@@ -514,6 +542,25 @@ pub fn build(a: &GameAnalysis, opt: &Options) -> Vec<Block> {
         color: BRAND,
         id: Some("ringkasan".into()),
     });
+    if !a.moves.is_empty() && a.moves.iter().all(|m| m.best_pv.is_empty()) {
+        out.push(Block::Callout {
+            color: ORANGE,
+            title: "Review versi lama".into(),
+            body: vec![vec![
+                Run::t("Penjelasan variasinya terbatas. Tekan ").sz(9.5),
+                Run::b("Review ulang").sz(9.5),
+                Run::t(" di aplikasi lalu ekspor lagi untuk analisis lengkap.").sz(9.5),
+            ]],
+        });
+    }
+    let attention = attention_points(a, &sides);
+    if !attention.is_empty() {
+        out.push(Block::Callout {
+            color: RED,
+            title: "Yang harus diperhatikan".into(),
+            body: attention,
+        });
+    }
     let rows: Vec<ClassRow> = REVIEW_CLASSES
         .iter()
         .map(|k| ClassRow {
@@ -779,8 +826,67 @@ pub fn build(a: &GameAnalysis, opt: &Options) -> Vec<Block> {
         );
     }
     out.push(Block::Para(legend));
-    out.push(Block::Para(vec![Run::t("Dibuat oleh Chess Coach (Stockfish). Penjelasan disusun otomatis dari variasi engine dan aturan; di posisi yang rumit bisa meleset.").i().c(DIM).sz(8.0)]));
-    out
+    out.push(Block::Para(vec![Run::t("Penjelasan disusun otomatis dari variasi engine dan aturan; di posisi yang rumit bisa meleset.").i().c(DIM).sz(8.0)]));
+
+    // ---------- Ucapan terima kasih ----------
+    out.push(Block::H {
+        level: 1,
+        text: "Ucapan terima kasih".into(),
+        color: BRAND,
+        id: Some("terima-kasih".into()),
+    });
+    out.push(Block::Para(vec![Run::t("Terima kasih sudah meluangkan waktu untuk mempelajari partaimu sendiri — kebiasaan itulah yang paling cepat meningkatkan permainan. Dokumen ini dimungkinkan oleh karya banyak orang:")]));
+    for (t, d) in [
+        ("Tim Stockfish", " — engine catur open source yang menilai setiap langkah."),
+        ("Lichess", " — basis data pembukaan terbuka dan rumus akurasi yang dipakai sebagai acuan."),
+        ("Chess.com", " — inspirasi standar klasifikasi langkah dan tampilan Game Review."),
+        ("Colin M.L. Burnett", " — desain buah catur \"cburnett\" (GPL / CC BY-SA)."),
+        ("Proyek Poppins & Inter", " — huruf open source (SIL Open Font License)."),
+        ("Pengguna & pendukung Chess Coach", " — masukan dan dukungan kalian membuat aplikasi ini terus berkembang."),
+    ] {
+        out.push(Block::Bullet(vec![Run::b(t), Run::t(d)]));
+    }
+
+    // ---------- Tentang aplikasi ----------
+    out.push(Block::H {
+        level: 1,
+        text: "Tentang Chess Coach".into(),
+        color: BRAND,
+        id: Some("tentang".into()),
+    });
+    for (k, v) in [
+        ("Versi", format!("Chess Coach {}", env!("CARGO_PKG_VERSION"))),
+        ("Repositori", "github.com/ahmadhdrtech/chess-coach".to_string()),
+        ("Lisensi", "GNU General Public License v3.0 — bebas dipakai, diubah, dan dibagikan; karya turunan juga harus GPL-3.0.".to_string()),
+        ("Engine", "Stockfish (GPL-3.0) atau engine UCI lain pilihan pengguna.".to_string()),
+        ("Privasi", "Partai dan analisis disimpan hanya di komputermu; tidak ada data yang dikirim ke server Chess Coach.".to_string()),
+    ] {
+        out.push(Block::Bullet(vec![Run::b(format!("{}: ", k)), Run::t(v)]));
+    }
+    if let Some(q) = tiny_skia::Pixmap::decode_png(include_bytes!("../assets/support/qris.png")).ok() {
+        out.push(Block::Label("DUKUNG PENGEMBANGAN".into(), BRAND));
+        out.push(Block::Para(vec![Run::t("Chess Coach gratis dan open source. Kalau dokumen ini bermanfaat, kamu bisa mendukung pengembangannya lewat QRIS di bawah — berapa pun nilainya sangat berarti.").sz(9.5)]));
+        out.push(Block::Picture(Pic {
+            img: render::support_card_img(&q),
+            width_mm: 78.0,
+        }));
+    }
+
+    // Setiap bab besar dimulai di halaman baru
+    let mut paged = Vec::with_capacity(out.len() + 8);
+    for b in out {
+        let chapter = matches!(&b, Block::H { level: 1, id: Some(_), .. });
+        if chapter && !matches!(paged.last(), Some(Block::PageBreak) | Some(Block::Keep(_))) {
+            paged.push(Block::PageBreak);
+        } else if chapter && matches!(paged.last(), Some(Block::Keep(_))) {
+            paged.pop();
+            if !matches!(paged.last(), Some(Block::PageBreak)) {
+                paged.push(Block::PageBreak);
+            }
+        }
+        paged.push(b);
+    }
+    paged
 }
 
 fn capital(s: &str) -> String {
@@ -1422,10 +1528,11 @@ pub fn write_docx(blocks: &[Block], path: &std::path::Path) -> Result<(), String
         TableCellBorder, TableCellBorderPosition, TableCellBorders, TableCellMargins, TableRow,
         WidthType,
     };
+    // Poppins bila terpasang; Word otomatis memakai huruf pengganti bila tidak.
     let font = RunFonts::new()
-        .ascii("Calibri")
-        .hi_ansi("Calibri")
-        .cs("Calibri");
+        .ascii("Poppins")
+        .hi_ansi("Poppins")
+        .cs("Poppins");
     let mut doc = Docx::new()
         .page_size(11906, 16838)
         .page_margin(
@@ -1535,6 +1642,14 @@ pub fn write_docx(blocks: &[Block], path: &std::path::Path) -> Result<(), String
                 Paragraph::new()
                     .align(AlignmentType::Center)
                     .add_run(docx_rs::Run::new().add_image(docx_pic(p))),
+            ),
+            Block::Cover(p) => doc.add_paragraph(
+                Paragraph::new().align(AlignmentType::Center).add_run(
+                    docx_rs::Run::new().add_image(docx_pic(&Pic {
+                        img: p.img.clone(),
+                        width_mm: 168.0,
+                    })),
+                ),
             ),
             Block::Rule(c) => doc.add_paragraph(docx_runs(
                 Paragraph::new().line_spacing(spacing(0, 60)),
@@ -1793,24 +1908,19 @@ fn pdf_document(
     use genpdf::style::{Color as PColor, Style};
     use genpdf::{fonts, Alignment, Element as _};
 
-    let reg = fonts::FontData::new(include_bytes!("../assets/DejaVuSans.ttf").to_vec(), None)
-        .map_err(|e| e.to_string())?;
-    let bold = fonts::FontData::new(
-        include_bytes!("../assets/DejaVuSans-Bold.ttf").to_vec(),
-        None,
-    )
-    .map_err(|e| e.to_string())?;
+    let fd = |b: &[u8]| fonts::FontData::new(b.to_vec(), None).map_err(|e| e.to_string());
+    // Chess Coach Sans = Poppins + simbol (panah, centang) dari DejaVu — lihat tools/build_fonts.py
     let family = fonts::FontFamily {
-        regular: reg.clone(),
-        bold: bold.clone(),
-        italic: reg,
-        bold_italic: bold,
+        regular: fd(include_bytes!("../assets/fonts/ChessCoachSans-Regular.ttf"))?,
+        bold: fd(include_bytes!("../assets/fonts/ChessCoachSans-SemiBold.ttf"))?,
+        italic: fd(include_bytes!("../assets/fonts/ChessCoachSans-Italic.ttf"))?,
+        bold_italic: fd(include_bytes!("../assets/fonts/ChessCoachSans-SemiBoldItalic.ttf"))?,
     };
     let mut doc = genpdf::Document::new(family);
     doc.set_title(title);
     doc.set_paper_size(genpdf::PaperSize::A4);
     doc.set_font_size(10);
-    doc.set_line_spacing(1.25);
+    doc.set_line_spacing(1.3);
     let mut deco = genpdf::SimplePageDecorator::new();
     deco.set_margins(MARGIN as i32);
     {
@@ -1821,7 +1931,7 @@ fn pdf_document(
             if page > 1 {
                 l.push(
                     Paragraph::new(genpdf::style::StyledString::new(
-                        format!("Chess Coach · Game Review · halaman {}", page),
+                        format!("Chess Coach  ·  Game Review  ·  {}", page),
                         Style::new()
                             .with_font_size(7)
                             .with_color(PColor::Rgb(140, 140, 140)),
@@ -1880,6 +1990,7 @@ fn pdf_document(
     for b in blocks {
         match b {
             Block::Title(t) => doc.push(para(&[Run::b(t.clone()).c(BRAND)], 26)),
+            Block::Cover(p) => doc.push(pic(p)?),
             Block::H {
                 level,
                 text,
@@ -1891,11 +2002,12 @@ fn pdf_document(
                     doc.push(mark(id.clone()));
                 }
                 if *level == 1 {
-                    doc.push(para(&[Run::b(text.clone()).c(*color)], 17));
+                    doc.push(para(&[Run::b(text.clone()).c(*color)], 20));
                     doc.push(HLine {
                         color: *color,
                         thick: 2,
                     });
+                    doc.push(Break::new(0.4));
                 } else {
                     doc.push(para(&[Run::b(text.clone()).c(*color)], 12));
                     doc.push(Break::new(0.2));

@@ -16,7 +16,7 @@
   <a href="https://github.com/ahmadhdrtech/chess-coach/actions/workflows/build-windows.yml"><img alt="Build" src="https://github.com/ahmadhdrtech/chess-coach/actions/workflows/build-windows.yml/badge.svg"></a>
 </p>
 
-# Chess Coach
+# <img src="assets/icon/icon256.png" alt="" width="44" align="top"> Chess Coach
 
 **Chess Coach** adalah aplikasi catur desktop gratis dan open source untuk berlatih melawan
 Stockfish, me-review partai seperti di chess.com, dan—yang terpenting—**memahami kenapa** sebuah
@@ -25,6 +25,17 @@ sehingga kamu tahu persis apa yang perlu diperbaiki.
 
 Fokusnya bukan menghafal variasi, tetapi melatih kepekaan: melihat ancaman, menemukan peluang,
 menghitung lebih cepat dan tepat, lalu memilih strategi.
+
+## Daftar isi
+
+1. [Fitur utama](#fitur-utama)
+2. [Unduh & pasang](#unduh--pasang)
+3. [Mulai cepat](#mulai-cepat)
+4. [Engine lain](#engine-lain) — termasuk [Punya GPU?](#punya-gpu)
+5. [Spesifikasi singkat](#spesifikasi-singkat)
+6. [Build dari kode sumber](#build-dari-kode-sumber)
+7. [Dukung pengembangan](#dukung-pengembangan)
+8. [Lisensi & legal](#lisensi--legal)
 
 ## Fitur utama
 
@@ -38,11 +49,12 @@ menghitung lebih cepat dan tepat, lalu memilih strategi.
 | **Statistik & Progres** — 9 kategori kesalahan dan 14 motif kesalahan, per fase dan situasi, akurasi mingguan, serta rencana belajar otomatis dari 20 partai terakhir. | <img src="docs/screenshots/10-statistik.png" width="420"> |
 | **Belajar pembukaan** — 3.800+ variasi bernama (offline), 30 keluarga pembukaan dengan ide, rencana, jebakan, dan kuis hafalan; kursus middlegame & endgame. | <img src="docs/screenshots/07-belajar-pembukaan.png" width="420"> |
 | **Jelajah** — statistik langkah dari database Master, Lichess, Pemain Lichess, atau **partaimu sendiri** (offline); dimuat otomatis setiap langkah berganti. | <img src="docs/screenshots/08-jelajah.png" width="420"> |
-| **Ekspor review ke PDF & Word** — dokumen berwarna dengan daftar isi bertautan, diagram setiap langkah, dan penjelasan yang bisa dibaca di mana saja tanpa aplikasi. | <img src="docs/screenshots/14-ekspor-pdf.png" width="420"> |
+| **Ekspor review ke PDF & Word** — dokumen tersusun rapi: sampul berisi info partai, kata pengantar, daftar isi bertautan, setiap bab di halaman baru, diagram setiap langkah, ucapan terima kasih, dan halaman tentang aplikasi. Huruf Poppins. | <img src="docs/screenshots/14-ekspor-pdf.png" width="420"> |
 
 Fitur lain: arsip partai dengan impor dari **Chess.com / Lichess / PGN**, review massal di latar
-belakang, multi-pengguna (data terpisah), **engine UCI lain** selain Stockfish, papan hijau ala
-chess.com atau cokelat, semuanya dalam Bahasa Indonesia.
+belakang, multi-pengguna (data terpisah), **engine UCI lain** selain Stockfish, **tema gelap & terang**,
+tampilan satu layar tanpa gulir mulai 1280 × 720, papan hijau ala chess.com atau cokelat, semuanya
+dalam Bahasa Indonesia.
 
 <details>
 <summary><b>Lihat semua screenshot</b></summary>

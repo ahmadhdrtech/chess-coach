@@ -124,6 +124,8 @@ pub struct BoardState {
     pub hint: crate::coach::CoachSession,
     /// Status ekspor dokumen review (diisi dari thread latar)
     pub export_status: std::sync::Arc<std::sync::Mutex<String>>,
+    /// Kartu bawah tab Analisis: 0 = Pelatih, 1 = Posisi, 2 = Alat
+    pub side_tab: u8,
 }
 
 impl Default for BoardState {
@@ -165,6 +167,7 @@ impl Default for BoardState {
             panel: PanelTab::Analysis,
             game: None,
             export_status: Default::default(),
+            side_tab: 0,
             coach: None,
             coach_node: usize::MAX,
             coach_start: 0,
@@ -504,6 +507,10 @@ impl BoardState {
             }
         };
         self.cur = target;
+        // Penjelasan variasi selesai dipakai: fokus kembali ke jalur utama
+        if self.follow_key.starts_with("coach") {
+            self.coach = None;
+        }
         self.follow.clear();
         self.follow_key.clear();
         self.follow_return = None;
@@ -706,16 +713,21 @@ pub fn coach_line(v: &CoachView, which: u8) -> Vec<String> {
     steps.iter().map(|s| s.uci.clone()).collect()
 }
 
-/// Tampilkan penjelasan pelatih. `active` = langkah yang sedang tampil di papan.
-/// Mengembalikan langkah yang diklik.
+/// Tampilkan penjelasan pelatih sebagai kartu langkah. `active` = langkah yang sedang tampil
+/// di papan. Mengembalikan langkah yang dipilih; `(9, 0)` = tutup penjelasan.
 pub fn show_coach(
     ui: &mut egui::Ui,
     v: &CoachView,
     me: Color,
     active: Option<CoachClick>,
 ) -> Option<CoachClick> {
+    let pal = theme::pal();
     let mut click = None;
-    let act = |w: u8| active.and_then(|(x, i)| (x == w).then_some(i));
+    let map = |a: crate::coach::StepAct, w: u8| match a {
+        crate::coach::StepAct::Show(i) => Some((w, i)),
+        crate::coach::StepAct::Close => Some((9, 0)),
+        crate::coach::StepAct::None => None,
+    };
     match v {
         CoachView::Line {
             title,
@@ -723,74 +735,66 @@ pub fn show_coach(
             steps,
             plans,
         } => {
-            theme::coach_bubble(ui, theme::GREEN, |ui| {
-                ui.label(RichText::new(title).strong().size(16.0));
-                for l in intro {
-                    ui.label(l);
-                }
-                ui.add_space(4.0);
-                egui::CollapsingHeader::new(
-                    RichText::new(format!(
-                        "Langkah demi langkah ({} ply ke depan)",
-                        steps.len()
-                    ))
-                    .strong(),
-                )
-                .id_salt("coach_line_steps")
-                .default_open(true)
-                .show(ui, |ui| {
-                    if let Some(i) = crate::coach::step_list(ui, steps, me, act(0), false) {
-                        click = Some((0, i));
+            ui.horizontal(|ui| {
+                ui.label(theme::caps("Penjelasan langkah terbaik").color(pal.accent));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("✕").on_hover_text("Tutup penjelasan").clicked() {
+                        click = Some((9, 0));
                     }
-                    crate::coach::step_list_hint(ui);
                 });
-                if !plans.is_empty() {
-                    egui::CollapsingHeader::new(
-                        RichText::new("Rencana dari struktur pion").strong(),
-                    )
-                    .id_salt("coach_line_plans")
-                    .default_open(false)
-                    .show(ui, |ui| {
-                        for p in plans {
-                            ui.label(format!("• {}", p));
-                        }
+            });
+            ui.label(theme::h3(title.as_str()));
+            // Intro lain (tujuan & balasan) sudah ada di kartu langkah 1 dan 2
+            if active.is_none() {
+                if let Some(l) = intro.first() {
+                    ui.label(theme::sub(l.as_str()));
+                }
+            }
+            ui.add_space(8.0);
+            let act = active.and_then(|(x, i)| (x == 0).then_some(i));
+            if let Some(c) = map(crate::coach::step_card(ui, steps, me, act, false, true), 0) {
+                click = Some(c);
+            }
+            if !plans.is_empty() {
+                ui.add_space(8.0);
+                ui.label(theme::caps("Rencana dari struktur pion"));
+                for p in plans {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("•").color(pal.warn));
+                        ui.label(p.as_str());
                     });
                 }
-            });
+            }
         }
         CoachView::Compare(c) => {
-            theme::coach_bubble(ui, Color32::from_rgb(230, 150, 40), |ui| {
-                ui.label(
-                    RichText::new(format!("{} lebih baik daripada {}", c.a_label, c.b_label))
-                        .strong()
-                        .size(16.0),
-                );
-                for l in &c.verdict {
-                    ui.label(format!("• {}", l));
-                }
-                ui.add_space(4.0);
-                crate::coach::step_list_hint(ui);
-                egui::CollapsingHeader::new(
-                    RichText::new(format!("Variasi {}", c.a_label)).strong(),
-                )
-                .id_salt("coach_cmp_a")
-                .default_open(true)
-                .show(ui, |ui| {
-                    if let Some(i) = crate::coach::step_list(ui, &c.a_steps, me, act(0), false) {
-                        click = Some((0, i));
-                    }
-                });
-                egui::CollapsingHeader::new(
-                    RichText::new(format!("Variasi {}", c.b_label)).strong(),
-                )
-                .id_salt("coach_cmp_b")
-                .default_open(true)
-                .show(ui, |ui| {
-                    if let Some(i) = crate::coach::step_list(ui, &c.b_steps, me, act(1), false) {
-                        click = Some((1, i));
+            ui.horizontal(|ui| {
+                ui.label(theme::caps("Perbandingan langkah").color(pal.warn));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("✕").on_hover_text("Tutup penjelasan").clicked() {
+                        click = Some((9, 0));
                     }
                 });
             });
+            ui.label(theme::h2(format!("{} lebih baik daripada {}", c.a_label, c.b_label)));
+            for l in &c.verdict {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("•").color(pal.warn));
+                    ui.label(l.as_str());
+                });
+            }
+            ui.add_space(8.0);
+            let id = ui.id().with("cmp_which");
+            let mut which: u8 = active.map(|(w, _)| w).unwrap_or_else(|| ui.data(|d| d.get_temp(id)).unwrap_or(0));
+            let la = format!("A · {}", c.a_label);
+            let lb = format!("B · {}", c.b_label);
+            theme::seg(ui, &mut which, &[(0u8, la.as_str()), (1u8, lb.as_str())]);
+            ui.data_mut(|d| d.insert_temp(id, which));
+            ui.add_space(6.0);
+            let steps = if which == 0 { &c.a_steps } else { &c.b_steps };
+            let act = active.and_then(|(x, i)| (x == which).then_some(i));
+            if let Some(cl) = map(crate::coach::step_card(ui, steps, me, act, false, true), which) {
+                click = Some(cl);
+            }
         }
     }
     click
@@ -886,13 +890,14 @@ impl App {
         }
 
         // Navigasi keyboard
+        let mut fwd = false;
         if !crate::coach::typing(ctx) && !self.board.editor {
             ctx.input(|i| {
                 if i.key_pressed(egui::Key::ArrowLeft) {
                     self.board.back();
                 }
                 if i.key_pressed(egui::Key::ArrowRight) {
-                    self.board.forward();
+                    fwd = true;
                 }
                 if i.key_pressed(egui::Key::Home) {
                     self.board.cur = 0;
@@ -906,6 +911,9 @@ impl App {
             });
         }
 
+        if fwd {
+            self.step_forward();
+        }
         if let Some((from, to)) = self.board.pending_promo {
             let color = self.board.pos().turn();
             match board::promotion_picker(ctx, color) {
@@ -920,123 +928,164 @@ impl App {
             }
         }
 
+        // Penjelasan untuk posisi lain (sudah pindah di jalur utama) tidak ditempel terus
+        if self.board.coach.is_some()
+            && !self.board.in_follow("coach")
+            && self.board.cur != self.board.coach_node
+            && self.board.cur != self.board.coach_start
+        {
+            self.board.coach = None;
+        }
+        let pal = theme::pal();
         egui::SidePanel::right("an_panel")
-            .exact_width(440.0)
+            .exact_width(theme::side_width(ctx))
             .resizable(false)
-            .frame(egui::Frame::new().fill(theme::PANEL))
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(pal.panel)
+                    .stroke(egui::Stroke::new(1.0_f32, pal.border)),
+            )
             .show(ctx, |ui| {
                 let title = match self.board.panel {
                     PanelTab::Review => "Game Review",
                     PanelTab::Explore => "Jelajah Pembukaan",
                     PanelTab::Analysis => "Analisis",
                 };
-                theme::panel_header(ui, title);
+                let sub = match self.board.opening() {
+                    Some((eco, name, _)) => {
+                        let book = crate::openings::book().contains(self.board.pos());
+                        format!("{} {}{}", eco, name, if book { "  ·  teori" } else { "" })
+                    }
+                    None => match &self.board.game {
+                        Some(g) => format!("{} vs {}", g.info.white, g.info.black),
+                        _ => "Posisi bebas — mainkan langkah di papan".to_string(),
+                    },
+                };
+                theme::panel_header_sub(ui, title, &sub);
                 let mut tab = self.board.panel;
                 theme::tabs(
                     ui,
                     &mut tab,
                     &[
-                        (PanelTab::Analysis, "🔍 Analisis"),
-                        (PanelTab::Review, "★ Review"),
-                        (PanelTab::Explore, "📖 Jelajah"),
+                        (PanelTab::Analysis, "Analisis"),
+                        (PanelTab::Review, "Review"),
+                        (PanelTab::Explore, "Jelajah"),
                     ],
                 );
                 self.board.panel = tab;
                 egui::TopBottomPanel::bottom("an_bottom")
-                    .frame(
-                        egui::Frame::new()
-                            .fill(theme::PANEL_HEAD)
-                            .inner_margin(egui::Margin::same(8)),
-                    )
+                    .show_separator_line(false)
+                    .frame(egui::Frame::new().inner_margin(egui::Margin {
+                        left: 16,
+                        right: 16,
+                        top: 6,
+                        bottom: 12,
+                    }))
                     .show_inside(ui, |ui| self.board_bottom(ui));
                 egui::CentralPanel::default()
-                    .frame(egui::Frame::new().inner_margin(egui::Margin::same(10)))
-                    .show_inside(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("an_scroll")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| match self.board.panel {
-                                PanelTab::Analysis => self.board_analysis_tab(ui),
-                                PanelTab::Review => self.board_review_tab(ui),
-                                PanelTab::Explore => self.board_explore_tab(ui),
-                            });
+                    .frame(egui::Frame::new().inner_margin(egui::Margin {
+                        left: 16,
+                        right: 16,
+                        top: 12,
+                        bottom: 0,
+                    }))
+                    .show_inside(ui, |ui| match self.board.panel {
+                        PanelTab::Analysis => self.board_analysis_tab(ui),
+                        PanelTab::Review => self.board_review_tab(ui),
+                        PanelTab::Explore => self.board_explore_tab(ui),
                     });
             });
         egui::CentralPanel::default().show(ctx, |ui| self.board_center(ui));
     }
 
-    /// Navigasi & aksi di dasar panel (seperti tombol besar ⏮ ◀ ▶ ⏭ di chess.com).
+    /// Navigasi & aksi di dasar panel: tombol kembali ke jalur utama (bila di variasi),
+    /// lalu ⏮ ◀ ▶ ⏭ ⇅ dan menu aksi lain.
     fn board_bottom(&mut self, ui: &mut egui::Ui) {
+        let pal = theme::pal();
         if self.board.off_main() {
-            let w = ui.available_width();
             let b = ui
-                .add_sized(
-                    [w, 32.0],
-                    egui::Button::new(
-                        RichText::new("↩  Kembali ke jalur utama  (Esc)")
-                            .strong()
-                            .size(15.0)
-                            .color(Color32::WHITE),
-                    )
-                    .fill(theme::GREEN),
+                .add(
+                    egui::Button::new(theme::bold("↩  Kembali ke jalur utama   Esc").color(pal.on_accent))
+                        .fill(pal.accent)
+                        .min_size(egui::vec2(ui.available_width(), 34.0))
+                        .corner_radius(8.0),
                 )
                 .on_hover_text("Keluar dari variasi dan kembali ke posisi partai sebelumnya");
             if b.clicked() {
                 self.board.return_to_main();
             }
+            ui.add_space(4.0);
         }
         ui.horizontal(|ui| {
-            let w = (ui.available_width() - 4.0 * ui.spacing().item_spacing.x) / 5.0 - 1.0;
-            let btn = |ui: &mut egui::Ui, t: &str| {
-                ui.add_sized([w, 36.0], egui::Button::new(RichText::new(t).size(18.0)))
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let w = (ui.available_width() - 5.0 * 6.0) / 6.0;
+            let btn = |ui: &mut egui::Ui, t: &str, tip: &str| {
+                ui.add(egui::Button::new(RichText::new(t).size(16.0)).min_size(egui::vec2(w, 36.0)).corner_radius(8.0))
+                    .on_hover_text(tip)
             };
-            if btn(ui, "⏮").clicked() {
+            if btn(ui, "⏮", "Awal (Home)").clicked() {
                 self.board.cur = 0;
             }
-            if btn(ui, "◀").clicked() {
+            if btn(ui, "◀", "Mundur (←)").clicked() {
                 self.board.back();
             }
-            if btn(ui, "▶").clicked() {
-                self.board.forward();
+            if btn(ui, "▶", "Maju (→)").clicked() {
+                self.step_forward();
             }
-            if btn(ui, "⏭").clicked() {
+            if btn(ui, "⏭", "Akhir (End)").clicked() {
                 self.board.to_end();
             }
-            if btn(ui, "⇅").on_hover_text("Balik papan").clicked() {
+            if btn(ui, "⇅", "Balik papan").clicked() {
                 self.board.flipped = !self.board.flipped;
             }
+            ui.add_sized([w, 36.0], egui::Button::new(RichText::new("⋯").size(16.0)).corner_radius(8.0))
+                .on_hover_text("Aksi lain");
+            let id = ui.make_persistent_id("an_more");
+            let resp = ui.response();
+            let _ = resp;
+            let last = ui.min_rect();
+            let r = egui::Rect::from_min_size(egui::pos2(last.right() - w, last.top()), egui::vec2(w, 36.0));
+            let click = ui.interact(r, id, egui::Sense::click());
+            egui::popup::popup_above_or_below_widget(
+                ui,
+                id.with("pop"),
+                &click,
+                egui::AboveOrBelow::Above,
+                egui::popup::PopupCloseBehavior::CloseOnClick,
+                |ui| {
+                    ui.set_min_width(190.0);
+                    if ui.button("+  Papan baru").clicked() {
+                        self.board.reset(Chess::default());
+                    }
+                    if ui.button("📋  Salin PGN").clicked() {
+                        ui.ctx().copy_text(self.board.mainline_pgn());
+                        self.board.message = "PGN disalin.".into();
+                    }
+                    if ui.button("📋  Salin FEN").clicked() {
+                        ui.ctx().copy_text(features::fen_of(self.board.pos()));
+                        self.board.message = "FEN disalin.".into();
+                    }
+                    if ui.button("✎  Editor posisi").clicked() {
+                        self.board.editor = true;
+                        self.board.editor_board = self.board.pos().board().clone();
+                        self.board.editor_turn = self.board.pos().turn();
+                    }
+                    if ui.button("♟  Main dari posisi ini").clicked() {
+                        let pos = self.board.pos().clone();
+                        let user = pos.turn();
+                        let lvl = self.play.level;
+                        self.play_from_position(pos, user, "Lanjutan dari papan analisis", lvl);
+                    }
+                },
+            );
+            if click.clicked() {
+                ui.memory_mut(|m| m.toggle_popup(id.with("pop")));
+            }
         });
-        ui.horizontal(|ui| {
-            if ui
-                .button("+ Baru")
-                .on_hover_text("Papan kosong dari posisi awal")
-                .clicked()
-            {
-                self.board.reset(Chess::default());
-            }
-            if ui
-                .button("📋 PGN")
-                .on_hover_text("Salin PGN jalur utama")
-                .clicked()
-            {
-                ui.ctx().copy_text(self.board.mainline_pgn());
-                self.board.message = "PGN disalin.".into();
-            }
-            if ui.button("📋 FEN").clicked() {
-                ui.ctx().copy_text(features::fen_of(self.board.pos()));
-                self.board.message = "FEN disalin.".into();
-            }
-            if ui
-                .button("♟ Main dari sini")
-                .on_hover_text("Lanjutkan posisi ini melawan Stockfish")
-                .clicked()
-            {
-                let pos = self.board.pos().clone();
-                let user = pos.turn();
-                let lvl = self.play.level;
-                self.play_from_position(pos, user, "Lanjutan dari papan analisis", lvl);
-            }
-        });
+        if !self.board.message.is_empty() {
+            ui.label(theme::small(&self.board.message));
+        }
     }
 
     fn board_center(&mut self, ui: &mut egui::Ui) {
@@ -1118,6 +1167,7 @@ impl App {
             .map(|s| board::legal_targets(&pos, s))
             .unwrap_or_default();
         let side = board::board_side(ui, 44.0, 96.0, 900.0);
+        let pad = board::center_pad(ui, side, 30.0, 96.0);
         // Bar pemain
         let (wn, bn) = b
             .game
@@ -1161,11 +1211,12 @@ impl App {
         };
         let (tn, ti) = label_of(top);
         ui.horizontal(|ui| {
-            ui.add_space(30.0);
+            ui.add_space(30.0 + pad);
             theme::player_bar(ui, side, &tn, &ti, top == Color::White, None);
         });
         let mut events = Vec::new();
         ui.horizontal_top(|ui| {
+            ui.add_space(pad);
             let (wp, lbl) = match (review, main_ply, in_review) {
                 _ if training => (50.0, "?".to_string()),
                 (Some(r), Some(p), true) => (
@@ -1211,7 +1262,7 @@ impl App {
         let bottom = top.other();
         let (bn2, bi2) = label_of(bottom);
         ui.horizontal(|ui| {
-            ui.add_space(30.0);
+            ui.add_space(30.0 + pad);
             theme::player_bar(ui, side, &bn2, &bi2, bottom == Color::White, None);
         });
         let auto_queen = self.settings.auto_queen;
@@ -1289,7 +1340,7 @@ impl App {
         }
     }
 
-    /// Banner setelah partai selesai: hasil + tombol Game Review.
+    /// Banner setelah partai selesai: hasil + tombol Game Review (satu baris ringkas).
     fn post_game_banner(&mut self, ui: &mut egui::Ui) {
         let Some(g) = &self.board.game else { return };
         if g.banner.is_empty() {
@@ -1300,26 +1351,29 @@ impl App {
         let reviewed = g.review.is_some();
         let mut start = false;
         let mut again = false;
-        theme::card(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.label(RichText::new("Partai selesai").size(18.0).strong());
-                ui.label(&banner);
-                ui.label(
-                    RichText::new("✔ Tersimpan di Arsip")
-                        .small()
-                        .color(theme::GREEN),
-                );
+        let pal = theme::pal();
+        theme::callout(ui, pal.info, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.label(theme::caps("Partai selesai · tersimpan di Arsip").color(pal.info));
+                    ui.add(egui::Label::new(theme::bold(&banner)).truncate());
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Main lagi").clicked() {
+                        again = true;
+                    }
+                    if !reviewed
+                        && ui
+                            .add(egui::Button::new(theme::bold("★ Review").color(pal.on_accent)).fill(pal.accent))
+                            .clicked()
+                    {
+                        start = true;
+                    }
+                });
             });
-            ui.add_space(6.0);
-            if !reviewed && theme::primary_button(ui, "★ Game Review", 0.0).clicked() {
-                start = true;
-            }
-            ui.add_space(4.0);
-            if theme::wide_button(ui, "♟ Main lagi").clicked() {
-                again = true;
-            }
         });
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         if start {
             if let Some(id) = id {
                 self.start_review(vec![id]);
@@ -1333,91 +1387,97 @@ impl App {
         }
     }
 
+    /// Tab Analisis: engine (ringkas), daftar langkah (tinggi tetap), lalu kartu
+    /// Pelatih / Posisi / Alat yang mengisi sisa tinggi — tidak ada gulir halaman.
     fn board_analysis_tab(&mut self, ui: &mut egui::Ui) {
+        let pal = theme::pal();
         self.post_game_banner(ui);
-        // --- Engine ---
         let pos = self.board.pos().clone();
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.board.engine_on, "");
-            let status = if pos.is_checkmate() {
-                "Skakmat".to_string()
-            } else if pos.is_stalemate() {
-                "Pat (remis)".to_string()
-            } else if !self.board.engine_on {
-                "Engine mati".to_string()
-            } else {
-                format!(
-                    "{} · kedalaman {}{}",
-                    if self.engine_name.is_empty() {
-                        "Stockfish"
-                    } else {
-                        &self.engine_name
-                    },
-                    self.board.depth,
-                    if self.board.done { "" } else { "…" }
-                )
-            };
-            ui.label(RichText::new(status).color(theme::TEXT_DIM));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut changed = false;
-                ui.menu_button("⚙", |ui| {
-                    ui.label("Jumlah baris engine");
-                    changed |= ui
-                        .add(egui::Slider::new(&mut self.board.multipv, 1..=10))
-                        .changed();
-                    ui.label("Batas kedalaman (0 = ∞)");
-                    changed |= ui
-                        .add(egui::Slider::new(&mut self.board.depth_limit, 0..=60))
-                        .changed();
-                    ui.checkbox(&mut self.board.show_arrows, "Panah kandidat di papan");
-                });
-                if changed {
-                    self.settings.free_multipv = self.board.multipv;
-                    self.settings.free_depth = self.board.depth_limit;
-                    self.settings.save();
-                }
-            });
-        });
         let training_here = self.board.hint.active_for(&pos)
             && !self.board.hint.solved
             && self.board.hint.stage < 4;
+        let engine_on0 = self.board.engine_on;
+        let eng_name = if self.engine_name.is_empty() { "Stockfish".to_string() } else { self.engine_name.clone() };
+        // --- Engine ---
+        let status = if pos.is_checkmate() {
+            "Skakmat".to_string()
+        } else if pos.is_stalemate() {
+            "Pat (remis)".to_string()
+        } else if !self.board.engine_on {
+            "mati".to_string()
+        } else {
+            format!("d{}{}", self.board.depth, if self.board.done { "" } else { "…" })
+        };
         let mut play_line: Option<(Vec<String>, usize)> = None;
-        egui::Frame::new().fill(theme::PANEL_HEAD).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            if training_here {
-                ui.label(RichText::new("🎯 Mode latihan: baris engine disembunyikan sampai kamu menemukan langkahnya atau membuka jawaban.").italics().color(theme::TEXT_DIM));
-            } else if self.board.lines.is_empty() {
-                ui.label(RichText::new(if self.board.engine_on && !pos.is_game_over() { "menghitung…" } else { "—" }).italics().color(theme::TEXT_DIM));
-            }
-            for l in self.board.lines.iter().filter(|_| !training_here) {
-                let sans = features::pv_to_san(&pos, &l.pv, 10);
+        let mut changed = false;
+        // Ringkasan engine satu baris (garis terbaik); semua baris ada di tab Engine.
+        egui::Frame::new()
+            .fill(pal.sunken)
+            .corner_radius(8.0)
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    theme::eval_chip(ui, &l.score.display(), win_pct_white(l.score) >= 50.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        let mut num = pos.fullmoves().get();
-                        let mut turn = pos.turn();
-                        for (j, san) in sans.iter().enumerate() {
-                            let label = if turn == Color::White {
-                                format!("{}. {}", num, san)
-                            } else if j == 0 {
-                                format!("{}... {}", num, san)
-                            } else {
-                                san.clone()
-                            };
-                            let rt = if j == 0 { RichText::new(label).strong() } else { RichText::new(label).color(theme::TEXT_DIM) };
-                            if ui.add(egui::Label::new(rt).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                play_line = Some((l.pv.clone(), j + 1));
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    theme::toggle(ui, &mut self.board.engine_on).on_hover_text("Nyalakan / matikan engine");
+                    let right_w = 92.0;
+                    let first = self.board.lines.first().cloned();
+                    match first.filter(|_| !training_here) {
+                        Some(l) => {
+                            theme::eval_chip(ui, &l.score.display(), win_pct_white(l.score) >= 50.0);
+                            let max = ((ui.available_width() - right_w) / 60.0).floor().max(1.0) as usize;
+                            let sans = features::pv_to_san(&pos, &l.pv, max);
+                            let mut num = pos.fullmoves().get();
+                            let mut turn = pos.turn();
+                            for (j, san) in sans.iter().enumerate() {
+                                let label = if turn == Color::White {
+                                    format!("{}. {}", num, san)
+                                } else if j == 0 {
+                                    format!("{}… {}", num, san)
+                                } else {
+                                    san.clone()
+                                };
+                                let rt = if j == 0 { theme::bold(label) } else { theme::sub(label) };
+                                if ui
+                                    .add(egui::Label::new(rt).sense(egui::Sense::click()))
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .clicked()
+                                {
+                                    play_line = Some((l.pv.clone(), j + 1));
+                                }
+                                if turn == Color::Black {
+                                    num += 1;
+                                }
+                                turn = turn.other();
                             }
-                            if turn == Color::Black {
-                                num += 1;
-                            }
-                            turn = turn.other();
                         }
+                        None => {
+                            ui.label(theme::small(if training_here {
+                                "Mode latihan — engine disembunyikan"
+                            } else if self.board.engine_on && !pos.is_game_over() {
+                                "menghitung…"
+                            } else {
+                                "engine mati"
+                            }));
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.menu_button(RichText::new("⚙").size(13.0), |ui| {
+                            ui.label(theme::caps("Baris engine"));
+                            changed |= ui.add(egui::Slider::new(&mut self.board.multipv, 1..=10)).changed();
+                            ui.label(theme::caps("Batas kedalaman (0 = ∞)"));
+                            changed |= ui.add(egui::Slider::new(&mut self.board.depth_limit, 0..=60)).changed();
+                            ui.checkbox(&mut self.board.show_arrows, "Panah kandidat di papan");
+                        });
+                        ui.label(theme::small(&status)).on_hover_text(&eng_name);
                     });
                 });
-            }
-        });
+            });
+        if changed {
+            self.settings.free_multipv = self.board.multipv;
+            self.settings.free_depth = self.board.depth_limit;
+            self.settings.save();
+        }
         if let Some((pv, n)) = play_line {
             for u in pv.iter().take(n) {
                 let p = self.board.pos().clone();
@@ -1427,138 +1487,184 @@ impl App {
                 }
             }
         }
-        ui.add_space(6.0);
+        ui.add_space(10.0);
 
-        // --- Pembukaan ---
-        let opening = self.board.opening();
-        if let Some((eco, name, family)) = &opening {
-            let in_book = crate::openings::book().contains(&pos);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("📖").size(16.0));
-                ui.label(RichText::new(format!("{} {}", eco, name)).strong());
-                if in_book {
-                    ui.label(
-                        RichText::new("teori")
-                            .small()
-                            .color(class_color(MoveClass::Book)),
-                    );
-                }
+        // --- Daftar langkah (tinggi tetap; 8–10 baris sesuai tinggi layar) ---
+        let has_parent = self.board.nodes[self.board.cur].parent.is_some();
+        let mut del = false;
+        let mut promote = false;
+        ui.horizontal(|ui| {
+            ui.label(theme::caps("Langkah"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                promote = ui
+                    .add_enabled(has_parent, egui::Button::new(RichText::new("⬆").size(12.0)).small())
+                    .on_hover_text("Jadikan jalur utama")
+                    .clicked();
+                del = ui
+                    .add_enabled(has_parent, egui::Button::new(RichText::new("🗑").size(12.0)).small())
+                    .on_hover_text("Hapus langkah dari sini")
+                    .clicked();
             });
-            let fam = crate::content::content().family_for(name);
-            ui.horizontal(|ui| {
-                if ui.small_button("Pelajari pembukaan ini").clicked() {
-                    self.learn.open_family(family);
-                    self.tab = Tab::Learn;
-                }
-                if ui.small_button("Langkah teori ▸").clicked() {
-                    self.board.panel = PanelTab::Explore;
-                }
-            });
-            if let Some(f) = fam {
-                let me = pos.turn();
-                egui::CollapsingHeader::new(
-                    RichText::new(format!("Ide {} — arah serangan & rencana", f.title)).strong(),
-                )
-                .id_salt("opening_idea")
-                .default_open(false)
-                .show(ui, |ui| {
-                    ui.label(&f.idea);
-                    ui.label(RichText::new("Arah serangan").strong());
-                    ui.label(format!("Putih: {}", f.attack_white));
-                    ui.label(format!("Hitam: {}", f.attack_black));
-                    let plans = if me == Color::White {
-                        &f.plans_white
-                    } else {
-                        &f.plans_black
-                    };
-                    if !plans.is_empty() {
-                        ui.label(
-                            RichText::new(format!(
-                                "Rencana untuk {} (giliran melangkah)",
-                                features::color_name(me)
-                            ))
-                            .strong(),
-                        );
-                        for p in plans {
-                            ui.label(format!("• {}", p));
-                        }
-                    }
-                    for n in crate::content::content().variation_notes(f, name) {
-                        ui.label(RichText::new(format!("Variasi ini: {}", n.note)).italics());
-                    }
-                });
-            }
-            ui.add_space(4.0);
+        });
+        if del {
+            self.board.delete_from_here();
         }
-
-        // --- Daftar langkah ---
+        if promote {
+            self.board.promote();
+        }
+        // Sisakan minimal ±240 px untuk kartu Pelatih; daftar langkah 5–10 baris.
+        let focus = self.board.coach.is_some()
+            || self.board.coach_pending.is_some()
+            || (self.board.hint.active_for(&pos) && self.board.hint.stage > 0)
+            || self.board.in_follow("hint");
+        let reserve = if focus { 360.0 } else { 270.0 };
+        let rows_fit = (((ui.available_height() - reserve) / 24.0).floor() as usize).clamp(if focus { 3 } else { 4 }, 10);
         let rows = tree_rows(&self.board);
-        let goto = crate::movelist::show(ui, "analysis", &rows, Some(self.board.cur), 230.0);
+        let goto = crate::movelist::show(ui, "analysis", &rows, Some(self.board.cur), crate::movelist::height_for(rows_fit));
         if let Some(n) = goto {
             self.board.cur = n;
             self.board.selected = None;
         }
-        ui.horizontal(|ui| {
-            let has_parent = self.board.nodes[self.board.cur].parent.is_some();
-            if ui
-                .add_enabled(has_parent, egui::Button::new("🗑 Hapus dari sini").small())
-                .clicked()
-            {
-                self.board.delete_from_here();
+        ui.add_space(10.0);
+
+        // --- Kartu Pelatih / Posisi / Alat ---
+        // Penjelasan atau latihan baru → tampilkan tab Pelatih
+        if self.board.coach_pending.is_some() || self.board.in_follow("coach") || self.board.in_follow("hint") {
+            self.board.side_tab = 0;
+        }
+        let mut tab = self.board.side_tab;
+        theme::card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height((ui.available_height() - 24.0).max(120.0));
+            // Saat penjelasan/latihan berjalan, kartu fokus ke pelatih (tanpa tab)
+            if !(focus && tab == 0) {
+                theme::seg(ui, &mut tab, &[(0u8, "🎓 Pelatih"), (1u8, "📋 Posisi"), (3u8, "⚙ Engine"), (2u8, "🛠 Alat")]);
+                ui.add_space(8.0);
             }
-            if ui
-                .add_enabled(
-                    has_parent,
-                    egui::Button::new("⬆ Jadikan jalur utama").small(),
-                )
-                .clicked()
-            {
-                self.board.promote();
-            }
+            egui::ScrollArea::vertical()
+                .id_salt(("an_card", tab))
+                .auto_shrink([false, false])
+                .show(ui, |ui| match tab {
+                    0 => self.coach_section(ui),
+                    1 => self.position_section(ui, &pos),
+                    3 => self.engine_lines(ui, &pos, training_here, engine_on0),
+                    _ => self.board_tools(ui),
+                });
         });
-        ui.add_space(8.0);
+        self.board.side_tab = tab;
+        let _ = pal;
+    }
 
-        // --- Pelatih ---
-        self.coach_section(ui);
-
-        ui.add_space(8.0);
-        egui::CollapsingHeader::new(RichText::new("Analisis posisi otomatis (ancaman, peluang, strategi)").strong())
-            .id_salt("auto_comment")
-            .default_open(self.board.show_comment)
-            .show(ui, |ui| {
-                self.board.show_comment = true;
-                let key = features::fen_of(&pos);
-                let n = self.board.lines.len().min(3);
-                let depth_bucket = (self.board.depth / 4) as usize;
-                let fresh = matches!(&self.board.commentary_cache, Some((k, d, _)) if *k == key && *d == depth_bucket * 10 + n);
-                if !fresh {
-                    let lines: Vec<PvLine> = self.board.lines.iter().take(3).cloned().collect();
-                    let c = commentary::comment(&pos, &lines, pos.turn());
-                    self.board.commentary_cache = Some((key, depth_bucket * 10 + n, c));
+    /// Tab Engine: semua baris MultiPV, setiap langkah bisa diklik untuk dimainkan.
+    fn engine_lines(&mut self, ui: &mut egui::Ui, pos: &Chess, training_here: bool, engine_on: bool) {
+        if training_here {
+            theme::empty_state(ui, "🎯", "Mode latihan", "Baris engine disembunyikan sampai kamu menemukan langkahnya atau membuka jawaban.");
+            return;
+        }
+        if self.board.lines.is_empty() {
+            theme::empty_state(ui, "⚙", if engine_on { "Menghitung…" } else { "Engine mati" }, "");
+            return;
+        }
+        let mut play_line: Option<(Vec<String>, usize)> = None;
+        for l in &self.board.lines {
+            let sans = features::pv_to_san(pos, &l.pv, 12);
+            ui.horizontal_top(|ui| {
+                theme::eval_chip(ui, &l.score.display(), win_pct_white(l.score) >= 50.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    let mut num = pos.fullmoves().get();
+                    let mut turn = pos.turn();
+                    for (j, san) in sans.iter().enumerate() {
+                        let label = if turn == Color::White {
+                            format!("{}. {}", num, san)
+                        } else if j == 0 {
+                            format!("{}… {}", num, san)
+                        } else {
+                            san.clone()
+                        };
+                        let rt = if j == 0 { theme::bold(label) } else { theme::sub(label) };
+                        if ui
+                            .add(egui::Label::new(rt).sense(egui::Sense::click()))
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            play_line = Some((l.pv.clone(), j + 1));
+                        }
+                        if turn == Color::Black {
+                            num += 1;
+                        }
+                        turn = turn.other();
+                    }
+                });
+            });
+            ui.add_space(4.0);
+        }
+        if let Some((pv, n)) = play_line {
+            for u in pv.iter().take(n) {
+                let p = self.board.pos().clone();
+                match features::uci_to_move(&p, u) {
+                    Some(m) => self.board.play(m),
+                    None => break,
                 }
-                if let Some((_, _, c)) = &self.board.commentary_cache {
-                    ui.label(RichText::new(format!("Dari sudut pandang {} (giliran melangkah)", features::color_name(pos.turn()))).small().color(theme::TEXT_DIM));
-                    show_commentary(ui, c, "free");
+            }
+        }
+    }
+
+    /// Tab Posisi: komentar otomatis (ancaman, peluang, strategi) + ide pembukaan.
+    fn position_section(&mut self, ui: &mut egui::Ui, pos: &Chess) {
+        let pal = theme::pal();
+        let key = features::fen_of(pos);
+        let n = self.board.lines.len().min(3);
+        let depth_bucket = (self.board.depth / 4) as usize;
+        let fresh = matches!(&self.board.commentary_cache, Some((k, d, _)) if *k == key && *d == depth_bucket * 10 + n);
+        if !fresh {
+            let lines: Vec<PvLine> = self.board.lines.iter().take(3).cloned().collect();
+            let c = commentary::comment(pos, &lines, pos.turn());
+            self.board.commentary_cache = Some((key, depth_bucket * 10 + n, c));
+        }
+        ui.label(theme::small(format!("Dari sudut pandang {} (giliran melangkah)", features::color_name(pos.turn()))));
+        ui.add_space(4.0);
+        if let Some((_, _, c)) = &self.board.commentary_cache {
+            show_commentary(ui, c, "free");
+        }
+        if let Some((_, name, family)) = self.board.opening() {
+            ui.add_space(10.0);
+            if let Some(f) = crate::content::content().family_for(&name) {
+                let me = pos.turn();
+                theme::callout(ui, pal.warn, |ui| {
+                    ui.label(theme::caps(format!("Ide pembukaan · {}", f.title)).color(pal.warn));
+                    ui.label(&f.idea);
+                    ui.label(theme::bold("Arah serangan"));
+                    ui.label(format!("Putih: {}", f.attack_white));
+                    ui.label(format!("Hitam: {}", f.attack_black));
+                    let plans = if me == Color::White { &f.plans_white } else { &f.plans_black };
+                    if !plans.is_empty() {
+                        ui.label(theme::bold(format!("Rencana untuk {}", features::color_name(me))));
+                        for p in plans {
+                            ui.label(format!("• {}", p));
+                        }
+                    }
+                    for n in crate::content::content().variation_notes(f, &name) {
+                        ui.label(theme::sub(format!("Variasi ini: {}", n.note)).italics());
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                if ui.button("🎓  Pelajari pembukaan ini").clicked() {
+                    self.learn.open_family(&family);
+                    self.tab = Tab::Learn;
+                }
+                if ui.button("📖  Langkah teori").clicked() {
+                    self.board.panel = PanelTab::Explore;
                 }
             });
-        egui::CollapsingHeader::new(RichText::new("Muat posisi / PGN / editor").strong())
-            .id_salt("tools")
-            .default_open(false)
-            .show(ui, |ui| {
-                self.board_tools(ui);
-            });
-        if !self.board.message.is_empty() {
-            ui.label(
-                RichText::new(&self.board.message)
-                    .color(theme::TEXT_DIM)
-                    .small(),
-            );
         }
     }
 
     /// Pelatih: jelaskan langkah terbaik, bandingkan dua langkah, kenapa langkah yang dimainkan kurang.
     /// Latihan bertahap di posisi aktif (atau umpan balik langkah salah).
-    fn training_block(&mut self, ui: &mut egui::Ui) {
+    fn training_block(&mut self, ui: &mut egui::Ui) -> bool {
         let pos = self.board.pos().clone();
         let fen = features::fen_of(&pos);
         // Sedang menelusuri variasi jawaban latihan di papan?
@@ -1578,24 +1684,12 @@ impl App {
             self.board.cur
         };
         let mut show: Option<usize> = None;
-        if in_line {
-            self.coach_line_nav(ui);
-        }
+        let mut close = false;
         self.board.hint.line_active = self.board.follow_active("hint");
         if !here && !wrong_here {
-            if !pos.is_game_over()
-                && ui
-                    .add(egui::Button::new(RichText::new("🎯 Latih posisi ini (cari sendiri, petunjuk bertahap)").strong()))
-                    .on_hover_text("Engine disembunyikan. Mainkan langkahmu di papan; kalau salah, pelatih menunjukkan balasan lawan tanpa membuka jawabannya.")
-                    .clicked()
-            {
-                let plies = self.settings.explain_plies.clamp(2, 20) as usize;
-                let depth = self.settings.live_depth.max(14);
-                App::coach_start(&mut self.engine, &mut self.board.hint, &pos, None, plies, depth);
-                self.board.hint.stage = 0;
-            }
-            return;
+            return false;
         }
+        let pal = theme::pal();
         if self.board.hint.solved && here {
             let me = self
                 .board
@@ -1605,19 +1699,19 @@ impl App {
                 .map(|p| p.turn())
                 .unwrap_or(pos.turn());
             let active = self.board.hint.line_active;
-            theme::coach_bubble(ui, theme::GREEN, |ui| {
-                ui.label(
-                    RichText::new("✔ Benar! Itu langkah terbaik.")
-                        .strong()
-                        .size(15.5),
-                );
-                show = crate::coach::step_list(ui, &self.board.hint.answer_steps, me, active, true);
-                crate::coach::step_list_hint(ui);
-            });
+            ui.label(theme::caps("Latihan selesai").color(pal.accent));
+            ui.label(theme::h2("✔ Benar! Itu langkah terbaik."));
+            ui.add_space(6.0);
+            match crate::coach::step_card(ui, &self.board.hint.answer_steps, me, active, true, true) {
+                crate::coach::StepAct::Show(i) => show = Some(i),
+                crate::coach::StepAct::Close => close = true,
+                crate::coach::StepAct::None => {}
+            }
         } else {
+            ui.label(theme::caps("Latihan posisi").color(pal.accent));
             ui.label(
-                RichText::new(format!(
-                    "🎯 Latihan: giliran {} — mainkan langkah terbaik di papan",
+                theme::h3(format!(
+                    "Giliran {} — mainkan langkah terbaik di papan",
                     features::color_name(
                         self.board
                             .hint
@@ -1626,9 +1720,9 @@ impl App {
                             .map(|p| p.turn())
                             .unwrap_or(pos.turn())
                     )
-                ))
-                .strong(),
+                )),
             );
+            ui.add_space(6.0);
             match crate::coach::show_panel(ui, &self.board.hint, true) {
                 crate::coach::HintAction::Next => {
                     if wrong_here {
@@ -1658,6 +1752,7 @@ impl App {
                     self.board.hint.retry();
                 }
                 crate::coach::HintAction::Show(i) => show = Some(i),
+                crate::coach::HintAction::Close => self.board.return_to_main(),
                 crate::coach::HintAction::None => {}
             }
         }
@@ -1671,109 +1766,141 @@ impl App {
                 .collect();
             self.board.show_line(hint_start, &line, i + 1, "hint");
         }
-        if ui.small_button("Selesai latihan").clicked() {
+        if close && self.board.off_main() {
+            self.board.return_to_main();
+        }
+        ui.add_space(8.0);
+        if ui.button("Selesai latihan").clicked() {
+            if in_line {
+                self.board.return_to_main();
+            }
             self.board.hint.clear();
         }
-        ui.add_space(6.0);
+        true
     }
 
     fn coach_section(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("🎓 Pelatih").size(16.0).strong());
-        self.training_block(ui);
-        ui.label(
-            RichText::new(format!(
-                "Menjelaskan alasan konkret dengan menelusuri variasi engine ±{} langkah ke depan.",
-                self.settings.explain_plies.div_ceil(2)
-            ))
-            .small()
-            .color(theme::TEXT_DIM),
-        );
+        let pal = theme::pal();
         let pos = self.board.pos().clone();
         let over = pos.is_game_over();
         let busy = self.board.coach_pending.is_some();
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(!over && !busy, egui::Button::new("💡 Jelaskan langkah terbaik")).clicked() {
+        let has_expl = self.board.coach.is_some();
+        // Latihan aktif / umpan balik di posisi ini
+        let training = self.training_block(ui);
+        if training {
+            return;
+        }
+        if !has_expl && !busy {
+            ui.label(theme::sub(format!(
+                "Pelatih menelusuri variasi engine ±{} langkah ke depan dan menjelaskan alasannya.",
+                self.settings.explain_plies.div_ceil(2)
+            )));
+            ui.add_space(6.0);
+        }
+        // Aksi (disembunyikan selama penjelasan tampil agar fokus)
+        let w2 = (ui.available_width() - 6.0) / 2.0;
+        if !has_expl {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if ui
+                .add_enabled(
+                    !over && !busy,
+                    egui::Button::new(theme::bold("💡  Jelaskan terbaik").color(pal.on_accent))
+                        .fill(pal.accent)
+                        .min_size(egui::vec2(w2, 32.0)),
+                )
+                .on_hover_text("Kenapa langkah terbaik engine adalah yang terbaik di posisi ini")
+                .clicked()
+            {
                 self.coach_request(vec!["*".into()]);
             }
             let has_move = self.board.nodes[self.board.cur].mv.is_some();
             if ui
-                .add_enabled(has_move && !busy, egui::Button::new("❓ Kenapa bukan langkah ini?"))
+                .add_enabled(has_move && !busy, egui::Button::new(theme::medium("❓  Kenapa bukan ini?")).min_size(egui::vec2(w2, 32.0)))
                 .on_hover_text("Bandingkan langkah terakhir di papan dengan langkah terbaik di posisi sebelumnya")
                 .clicked()
             {
                 self.coach_why_move();
             }
         });
-        // Bandingkan langkah pilihan dengan langkah terbaik
-        if !over {
-            let legal = pos.legal_moves();
-            let mut opts: Vec<(String, String)> = legal
-                .iter()
-                .map(|m| {
-                    (
-                        features::move_to_uci(m),
-                        shakmaty::san::San::from_move(&pos, m).to_string(),
-                    )
-                })
-                .collect();
-            opts.sort_by(|a, b| a.1.cmp(&b.1));
-            if !opts.iter().any(|(u, _)| *u == self.board.compare_pick) {
-                self.board.compare_pick = opts.first().map(|o| o.0.clone()).unwrap_or_default();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if !over
+                && ui
+                    .add(egui::Button::new(theme::medium("🎯  Latih posisi ini")).min_size(egui::vec2(w2, 30.0)))
+                    .on_hover_text("Engine disembunyikan. Mainkan langkahmu di papan; kalau salah, pelatih menunjukkan balasan lawan tanpa membuka jawabannya.")
+                    .clicked()
+            {
+                let plies = self.settings.explain_plies.clamp(2, 20) as usize;
+                let depth = self.settings.live_depth.max(14);
+                App::coach_start(&mut self.engine, &mut self.board.hint, &pos, None, plies, depth);
+                self.board.hint.stage = 0;
             }
-            let cur_label = opts
-                .iter()
-                .find(|(u, _)| *u == self.board.compare_pick)
-                .map(|o| o.1.clone())
-                .unwrap_or_default();
-            let mut go = false;
-            ui.horizontal(|ui| {
-                ui.label("Bandingkan");
+            // Bandingkan langkah pilihan dengan langkah terbaik
+            if !over {
+                let legal = pos.legal_moves();
+                let mut opts: Vec<(String, String)> = legal
+                    .iter()
+                    .map(|m| (features::move_to_uci(m), shakmaty::san::San::from_move(&pos, m).to_string()))
+                    .collect();
+                opts.sort_by(|a, b| a.1.cmp(&b.1));
+                if !opts.iter().any(|(u, _)| *u == self.board.compare_pick) {
+                    self.board.compare_pick = opts.first().map(|o| o.0.clone()).unwrap_or_default();
+                }
+                let cur_label = opts
+                    .iter()
+                    .find(|(u, _)| *u == self.board.compare_pick)
+                    .map(|o| o.1.clone())
+                    .unwrap_or_default();
+                let mut go = false;
                 egui::ComboBox::from_id_salt("cmp_pick")
-                    .selected_text(cur_label)
-                    .width(90.0)
+                    .selected_text(format!("Bandingkan {}", cur_label))
+                    .width(w2 - 34.0)
                     .show_ui(ui, |ui| {
                         for (u, s) in &opts {
                             ui.selectable_value(&mut self.board.compare_pick, u.clone(), s);
                         }
                     });
-                ui.label("dengan langkah terbaik");
-                if ui.add_enabled(!busy, egui::Button::new("▶")).clicked() {
+                if ui.add_enabled(!busy, egui::Button::new("▶").min_size(egui::vec2(28.0, 28.0))).on_hover_text("Bandingkan langkah ini dengan langkah terbaik").clicked() {
                     go = true;
                 }
-            });
-            if go {
-                let b = self.board.compare_pick.clone();
-                self.coach_request(vec!["*".into(), b]);
+                if go {
+                    let b = self.board.compare_pick.clone();
+                    self.coach_request(vec!["*".into(), b]);
+                }
             }
+        });
         }
         if busy {
+            ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(RichText::new("Pelatih menghitung variasi…").italics());
+                ui.label(theme::sub("Pelatih menghitung variasi…"));
             });
         }
         if !self.board.coach_error.is_empty() {
-            ui.colored_label(Color32::from_rgb(230, 120, 90), &self.board.coach_error);
+            ui.colored_label(pal.danger, &self.board.coach_error);
         }
         let mut coach_click = None;
+        let mut close = false;
         if self.board.coach.is_some() {
             let me = self.coach_side().unwrap_or(pos.turn());
-            if self.board.in_follow("coach") {
-                self.coach_line_nav(ui);
-            } else if self.board.coach_node != self.board.cur {
-                ui.label(
-                    RichText::new("(penjelasan untuk posisi yang dipilih sebelumnya)")
-                        .small()
-                        .color(theme::TEXT_DIM),
-                );
-            }
             let active = self.coach_active();
             if let Some(v) = &self.board.coach {
-                coach_click = show_coach(ui, v, me, active);
+                match show_coach(ui, v, me, active) {
+                    Some((9, _)) => close = true,
+                    c => coach_click = c,
+                }
             }
         }
         if let Some(c) = coach_click {
             self.coach_show(c);
+        }
+        if close {
+            if self.board.in_follow("coach") {
+                self.board.return_to_main();
+            }
+            self.board.coach = None;
         }
     }
 
@@ -1845,6 +1972,20 @@ impl App {
         });
     }
 
+    /// Maju satu langkah. Bila ada penjelasan yang belum ditampilkan di posisi ini, ▶ / →
+    /// langsung masuk ke variasi penjelasan (papan dan kartu langkah bergerak bersama).
+    fn step_forward(&mut self) {
+        if self.board.coach.is_some()
+            && !self.board.in_follow("coach")
+            && self.board.cur == self.board.coach_start
+            && self.board.panel == PanelTab::Analysis
+        {
+            self.coach_show((0, 0));
+        } else {
+            self.board.forward();
+        }
+    }
+
     /// Langkah penjelasan yang sedang tampil di papan.
     fn coach_active(&self) -> Option<CoachClick> {
         self.board
@@ -1906,7 +2047,7 @@ impl App {
             ui.label(
                 RichText::new("Variasi ini juga tercatat sebagai cabang di tabel langkah.")
                     .small()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::dim()),
             );
         });
         if back_to_start {
@@ -2012,7 +2153,7 @@ impl App {
             RichText::new(format!("FEN: {}", features::fen_of(self.board.pos())))
                 .monospace()
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
         );
     }
 
@@ -2067,7 +2208,7 @@ impl App {
                             .animate(true),
                     );
                 }
-                ui.label(RichText::new("Kamu tetap bisa menganalisis bebas di tab Analisis selama review berjalan.").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Kamu tetap bisa menganalisis bebas di tab Analisis selama review berjalan.").small().color(theme::dim()));
             } else if theme::primary_button(ui, "★ Mulai Game Review", 0.0).clicked() {
                 let mut gpgn = String::new();
                 if id.is_none() {
@@ -2104,12 +2245,6 @@ impl App {
             return;
         }
         let r = g.review.as_ref().unwrap();
-        // Gulir ke atas saat pindah langkah agar gelembung pelatih terlihat
-        if self.board.review_scroll != Some(ply) {
-            self.board.review_scroll = Some(ply);
-            let top = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(10.0, 10.0));
-            ui.scroll_to_rect(top, Some(egui::Align::TOP));
-        }
         let user = r.user_color;
         let mut nav: Option<usize> = None;
         let mut retry: Option<usize> = None;
@@ -2117,13 +2252,133 @@ impl App {
         let mut why: Option<(Chess, Move)> = None;
         let mut try_self: Option<usize> = None;
 
+        let mut rereview = false;
+        let mut export: Option<&str> = None;
+        // Navigasi momen penting
+        ui.add_space(6.0);
+        // Fokus analisis: langkahku, langkah lawan, atau keduanya
+        if user.is_some() {
+            let mut f = self.settings.review_focus;
+            let fw = ui.available_width();
+            theme::seg_w(ui, &mut f, &[(0u8, "Fokus: langkahku"), (1u8, "Langkah lawan"), (2u8, "Keduanya")], fw)
+                .then(|| ())
+                .unwrap_or(());
+            if f != self.settings.review_focus {
+                self.settings.review_focus = f;
+                self.settings.save();
+            }
+        }
+        let focus = crate::report::Focus::from_u8(self.settings.review_focus);
+        let key_moves: Vec<usize> = r
+            .moves
+            .iter()
+            .filter(|m| {
+                focus.includes(user, m.color())
+                    && (m.class.is_error()
+                        || matches!(m.class, MoveClass::Brilliant | MoveClass::Great))
+            })
+            .map(|m| m.ply)
+            .collect();
+        ui.horizontal(|ui| {
+            let cur = ply.unwrap_or(0);
+            ui.label(theme::caps("Langkah"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if ui.small_button("▶").on_hover_text("Momen penting berikutnya").clicked() {
+                    nav = key_moves.iter().find(|&&p| p > cur).copied();
+                }
+                if ui.small_button("◀").on_hover_text("Momen penting sebelumnya").clicked() {
+                    nav = key_moves.iter().rev().find(|&&p| p < cur).copied();
+                }
+                ui.label(theme::small(format!("{} momen penting", key_moves.len())));
+            });
+        });
+        // Daftar langkah (compact, berklasifikasi)
+        {
+            let sans: Vec<(String, Option<Color32>)> = r
+                .moves
+                .iter()
+                .map(|m| {
+                    let c = if matches!(m.class, MoveClass::Good | MoveClass::Excellent) {
+                        None
+                    } else {
+                        Some(class_color(m.class))
+                    };
+                    (format!("{}{}", m.san, m.class.symbol()), c)
+                })
+                .collect();
+            let first_black = r.moves.first().map(|m| !m.white).unwrap_or(false);
+            let base = r.moves.first().map(|m| m.move_number as u32).unwrap_or(1);
+            let rows = crate::movelist::rows_from_sans(&sans, first_black, base);
+            let sel = ply.filter(|p| *p > 0);
+            let rows_fit = (((ui.available_height() - 400.0) / 24.0).floor() as usize).clamp(4, 10);
+            if let Some(k) = crate::movelist::show(ui, "review", &rows, sel, crate::movelist::height_for(rows_fit)) {
+                nav = Some(k);
+            }
+        }
+        // Grafik
+        let pts: PlotPoints = r
+            .curve
+            .iter()
+            .enumerate()
+            .map(|(i, v)| [i as f64, *v])
+            .collect();
+        let marks: Vec<(usize, Color32)> = key_moves
+            .iter()
+            .map(|&p| (p, class_color(r.moves[p - 1].class)))
+            .collect();
+        let cur = ply.unwrap_or(0);
+        ui.add_space(4.0);
+        let resp = Plot::new("review_curve")
+            .height(50.0)
+            .include_y(0.0)
+            .include_y(100.0)
+            .allow_drag(false)
+            .allow_zoom(false)
+            .allow_scroll(false)
+            .show_axes([false, false])
+            .show_grid(false)
+            .show(ui, |pu| {
+                pu.line(
+                    Line::new(pts)
+                        .color(theme::dim())
+                        .fill(50.0_f32),
+                );
+                for (p, c) in &marks {
+                    pu.vline(
+                        VLine::new(*p as f64)
+                            .color(c.gamma_multiply(0.7))
+                            .width(1.5_f32),
+                    );
+                }
+                pu.vline(VLine::new(cur as f64).color(theme::accent()).width(2.0_f32));
+                pu.pointer_coordinate()
+            });
+        if resp.response.clicked() {
+            if let Some(c) = resp.inner {
+                nav = Some((c.x.round().max(0.0) as usize).min(r.moves.len()));
+            }
+        }
+        ui.add_space(8.0);
+        let rid = egui::Id::new("review_card_tab");
+        let mut rtab: u8 = ui.data(|d| d.get_temp(rid)).unwrap_or(0);
+        theme::card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height((ui.available_height() - 24.0).max(120.0));
+            theme::seg(ui, &mut rtab, &[(0u8, "Langkah ini"), (1u8, "Ringkasan & ekspor")]);
+            ui.add_space(8.0);
+            egui::ScrollArea::vertical()
+                .id_salt(("rv_card", rtab, ply))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    if rtab == 0 {
         // Gelembung pelatih untuk langkah aktif
         match ply {
             None => {
-                ui.label(RichText::new("Kamu sedang di variasi sampingan. Tekan ↩ Kembali ke jalur utama (atau Esc) untuk kembali ke partai.").color(theme::TEXT_DIM));
+                ui.label(RichText::new("Kamu sedang di variasi sampingan. Tekan ↩ Kembali ke jalur utama (atau Esc) untuk kembali ke partai.").color(theme::dim()));
             }
             Some(0) => {
-                theme::coach_bubble(ui, theme::GREEN, |ui| {
+                theme::coach_bubble(ui, theme::accent(), |ui| {
                     ui.label(
                         RichText::new(format!(
                             "{} – {}  {}",
@@ -2189,7 +2444,7 @@ impl App {
                         ui.label(
                             RichText::new(format!("Langkah terbaik: {}", m.best_san))
                                 .strong()
-                                .color(Color32::from_rgb(40, 120, 40)),
+                                .color(theme::accent()),
                         );
                         ui.label(RichText::new(&m.best_line).small().monospace());
                     }
@@ -2299,9 +2554,6 @@ impl App {
             && (self.board.coach_node == self.board.cur || self.board.in_follow("coach"))
         {
             let me = self.coach_side().unwrap_or(Color::White);
-            if self.board.in_follow("coach") {
-                self.coach_line_nav(ui);
-            }
             let active = self.coach_active();
             if let Some(v) = &self.board.coach {
                 coach_click = show_coach(ui, v, me, active);
@@ -2310,141 +2562,20 @@ impl App {
         if let Some(c) = coach_click {
             self.coach_show(c);
         }
-        // Navigasi momen penting
-        ui.add_space(6.0);
-        // Fokus analisis: langkahku, langkah lawan, atau keduanya
-        if user.is_some() {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Analisis langkah:").color(theme::TEXT_DIM));
-                let mut f = self.settings.review_focus;
-                for (v, label, tip) in [
-                    (
-                        0u8,
-                        "Saya",
-                        "Momen penting & dokumen ekspor fokus ke langkahmu sendiri",
-                    ),
-                    (
-                        1u8,
-                        "Lawan",
-                        "Fokus ke langkah lawan: kesalahan yang bisa kamu hukum & ide bagus mereka",
-                    ),
-                    (2u8, "Keduanya", "Momen penting dari kedua pemain"),
-                ] {
-                    if ui
-                        .selectable_label(f == v, label)
-                        .on_hover_text(tip)
-                        .clicked()
-                    {
-                        f = v;
-                    }
-                }
-                if f != self.settings.review_focus {
-                    self.settings.review_focus = f;
-                    self.settings.save();
-                }
-            });
-        }
-        let focus = crate::report::Focus::from_u8(self.settings.review_focus);
-        let key_moves: Vec<usize> = r
-            .moves
-            .iter()
-            .filter(|m| {
-                focus.includes(user, m.color())
-                    && (m.class.is_error()
-                        || matches!(m.class, MoveClass::Brilliant | MoveClass::Great))
-            })
-            .map(|m| m.ply)
-            .collect();
-        ui.horizontal(|ui| {
-            let cur = ply.unwrap_or(0);
-            if ui.button("◀ Momen penting").clicked() {
-                nav = key_moves.iter().rev().find(|&&p| p < cur).copied();
-            }
-            if ui.button("Momen penting ▶").clicked() {
-                nav = key_moves.iter().find(|&&p| p > cur).copied();
-            }
-            ui.label(RichText::new(format!("{} momen", key_moves.len())).color(theme::TEXT_DIM));
-        });
-        // Daftar langkah (compact, berklasifikasi)
-        {
-            let sans: Vec<(String, Option<Color32>)> = r
-                .moves
-                .iter()
-                .map(|m| {
-                    let c = if matches!(m.class, MoveClass::Good | MoveClass::Excellent) {
-                        None
                     } else {
-                        Some(class_color(m.class))
-                    };
-                    (format!("{}{}", m.san, m.class.symbol()), c)
-                })
-                .collect();
-            let first_black = r.moves.first().map(|m| !m.white).unwrap_or(false);
-            let base = r.moves.first().map(|m| m.move_number as u32).unwrap_or(1);
-            let rows = crate::movelist::rows_from_sans(&sans, first_black, base);
-            let sel = ply.filter(|p| *p > 0);
-            if let Some(k) = crate::movelist::show(ui, "review", &rows, sel, 200.0) {
-                nav = Some(k);
-            }
-        }
-        // Grafik
-        let pts: PlotPoints = r
-            .curve
-            .iter()
-            .enumerate()
-            .map(|(i, v)| [i as f64, *v])
-            .collect();
-        let marks: Vec<(usize, Color32)> = key_moves
-            .iter()
-            .map(|&p| (p, class_color(r.moves[p - 1].class)))
-            .collect();
-        let cur = ply.unwrap_or(0);
-        let resp = Plot::new("review_curve")
-            .height(90.0)
-            .include_y(0.0)
-            .include_y(100.0)
-            .allow_drag(false)
-            .allow_zoom(false)
-            .allow_scroll(false)
-            .show_axes([false, false])
-            .show_grid(false)
-            .show(ui, |pu| {
-                pu.line(
-                    Line::new(pts)
-                        .color(Color32::from_rgb(230, 230, 230))
-                        .fill(50.0_f32),
-                );
-                for (p, c) in &marks {
-                    pu.vline(
-                        VLine::new(*p as f64)
-                            .color(c.gamma_multiply(0.7))
-                            .width(1.5_f32),
-                    );
-                }
-                pu.vline(VLine::new(cur as f64).color(theme::GREEN).width(2.0_f32));
-                pu.pointer_coordinate()
-            });
-        if resp.response.clicked() {
-            if let Some(c) = resp.inner {
-                nav = Some((c.x.round().max(0.0) as usize).min(r.moves.len()));
-            }
-        }
         // Ringkasan
-        egui::CollapsingHeader::new(RichText::new("Ringkasan").strong())
-            .id_salt("rv_sum")
-            .default_open(ply == Some(0))
-            .show(ui, |ui| {
+        {
                 egui::Grid::new("rv_table")
                     .num_columns(3)
                     .spacing([14.0, 3.0])
                     .show(ui, |ui| {
                         ui.label("");
-                        ui.label(RichText::new(&r.info.white).strong());
-                        ui.label(RichText::new(&r.info.black).strong());
+                        ui.label(theme::bold(&r.info.white));
+                        ui.label(theme::bold(&r.info.black));
                         ui.end_row();
                         ui.label(RichText::new("Akurasi").strong());
                         for acc in [r.accuracy_white, r.accuracy_black] {
-                            ui.label(RichText::new(format!("{:.1}", acc)).size(18.0).strong());
+                            ui.label(theme::number(format!("{:.1}", acc), 20.0, theme::accent()));
                         }
                         ui.end_row();
                         for k in REVIEW_CLASSES {
@@ -2470,7 +2601,7 @@ impl App {
                                 ui.label(if n > 0 {
                                     t.color(class_color(k))
                                 } else {
-                                    t.color(theme::TEXT_DIM)
+                                    t.color(theme::dim())
                                 });
                             }
                             ui.end_row();
@@ -2488,9 +2619,9 @@ impl App {
                             ui.end_row();
                         }
                     });
-            });
-        let mut rereview = false;
-        let mut export: Option<&str> = None;
+        }
+        ui.add_space(10.0);
+        ui.label(theme::caps("Dokumen & review ulang"));
         ui.horizontal_wrapped(|ui| {
             if ui.button("🔁 Review ulang").on_hover_text("Jalankan review lagi dengan kecepatan yang dipilih").clicked() {
                 rereview = true;
@@ -2525,9 +2656,13 @@ impl App {
         }
         if let Ok(s) = self.board.export_status.lock() {
             if !s.is_empty() {
-                ui.label(RichText::new(s.as_str()).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(s.as_str()).small().color(theme::dim()));
             }
         }
+                    }
+                });
+        });
+        ui.data_mut(|d| d.insert_temp(rid, rtab));
         if rereview {
             g.review = None;
         }
@@ -2571,49 +2706,30 @@ impl App {
     // ------------------------------------------------------------------
     fn board_explore_tab(&mut self, ui: &mut egui::Ui) {
         let pos = self.board.pos().clone();
-        if let Some((eco, name, _)) = self.board.opening() {
-            ui.label(
-                RichText::new(format!("{} {}", eco, name))
-                    .strong()
-                    .size(15.0),
-            );
-        } else if self.board.cur == 0
-            && features::fen_of(&pos) == features::fen_of(&Chess::default())
-        {
-            ui.label(RichText::new("Posisi awal").strong().size(15.0));
-        } else {
-            ui.label(
-                RichText::new("Posisi di luar database pembukaan bernama.").color(theme::TEXT_DIM),
-            );
-        }
-        ui.add_space(4.0);
-        self.explorer_section(ui, &pos);
+        let h = ui.available_height();
+        theme::fixed_section(ui, "Statistik partai", h * 0.56, |_| {}, |ui| {
+            self.explorer_section(ui, &pos);
+        });
         let pos = self.board.pos().clone();
-        ui.add_space(8.0);
-        ui.separator();
-        ui.label(
-            RichText::new("Langkah teori (database pembukaan Lichess, 3.800+ variasi bernama)")
-                .strong(),
-        );
+        ui.add_space(10.0);
         let children = crate::openings::book().children(&pos);
         let mut play = None;
+        theme::fill_section(ui, "Langkah teori · 3.800+ variasi bernama", 12.0, |_| {}, |ui| {
         if children.is_empty() {
-            ui.label(
-                RichText::new("Tidak ada lanjutan teori yang tercatat dari posisi ini.")
-                    .color(theme::TEXT_DIM),
-            );
+            ui.label(theme::small("Tidak ada lanjutan teori yang tercatat dari posisi ini."));
         } else {
+            let nw = (ui.available_width() - 130.0).max(120.0);
             egui::Grid::new("book_children")
                 .num_columns(3)
                 .striped(true)
                 .spacing([10.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Langkah").small().color(theme::TEXT_DIM));
-                    ui.label(RichText::new("Nama").small().color(theme::TEXT_DIM));
-                    ui.label(RichText::new("Variasi").small().color(theme::TEXT_DIM));
+                    ui.label(theme::caps("Langkah"));
+                    ui.label(theme::caps("Nama"));
+                    ui.label(theme::caps("Variasi"));
                     ui.end_row();
-                    for c in children {
-                        if ui.button(RichText::new(&c.san).strong()).clicked() {
+                    for c in children.iter() {
+                        if ui.button(theme::bold(&c.san)).clicked() {
                             play = Some(c.uci.clone());
                         }
                         let nm = c
@@ -2621,13 +2737,13 @@ impl App {
                             .clone()
                             .map(|n| format!("{} {}", c.eco.clone().unwrap_or_default(), n))
                             .unwrap_or_else(|| "—".into());
-                        ui.add_sized([280.0, 20.0], egui::Label::new(nm.clone()).truncate())
-                            .on_hover_text(nm);
-                        ui.label(c.lines.to_string());
+                        theme::cell(ui, nw, nm.clone()).on_hover_text(nm);
+                        ui.label(theme::sub(c.lines.to_string()));
                         ui.end_row();
                     }
                 });
         }
+        });
         if let Some(u) = play {
             if let Some(m) = features::uci_to_move(&pos, &u) {
                 self.board.play(m);
@@ -2638,7 +2754,6 @@ impl App {
     /// Statistik partai: Master / Lichess / Pemain Lichess (online) dan Partai saya (arsip lokal).
     /// Hasil dimuat otomatis setiap kali posisi berubah dan disimpan, jadi kembali ke posisi lama tampil seketika.
     fn explorer_section(&mut self, ui: &mut egui::Ui, pos: &Chess) {
-        ui.label(RichText::new("Statistik partai").strong().size(15.0));
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             for (k, label, tip) in [
@@ -2678,7 +2793,7 @@ impl App {
         let db = self.settings.explorer_db.clone();
         if db == "lichess" || db == "player" {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Kecepatan:").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Kecepatan:").small().color(theme::dim()));
                 for (k, l) in [
                     ("bullet", "Bullet"),
                     ("blitz", "Blitz"),
@@ -2691,7 +2806,7 @@ impl App {
         }
         if db == "lichess" {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Rating:").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Rating:").small().color(theme::dim()));
                 for k in [
                     "1000", "1200", "1400", "1600", "1800", "2000", "2200", "2500",
                 ] {
@@ -2701,7 +2816,7 @@ impl App {
         }
         if db == "player" {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Pemain:").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Pemain:").small().color(theme::dim()));
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut self.settings.explorer_player)
                         .hint_text("nama Lichess")
@@ -2766,7 +2881,7 @@ impl App {
             if let Some((_, _, idx)) = &self.board.explorer_local {
                 let r = idx.lookup(pos);
                 if r.moves.is_empty() {
-                    ui.label(RichText::new(format!("Belum ada partai di arsipmu yang melewati posisi ini ({} partai di arsip).", count)).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(format!("Belum ada partai di arsipmu yang melewati posisi ini ({} partai di arsip).", count)).color(theme::dim()));
                 } else {
                     play = explorer_table(ui, &r, |uci| idx.mine(pos, uci));
                 }
@@ -2795,7 +2910,7 @@ impl App {
             });
             let token = self.settings.lichess_token.clone();
             if token.trim().is_empty() {
-                ui.label(RichText::new("Database online butuh token Lichess gratis (isi di Pengaturan). \"Partai saya\" dan langkah teori di bawah tetap jalan tanpa internet.").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Database online butuh token Lichess gratis (isi di Pengaturan). \"Partai saya\" dan langkah teori di bawah tetap jalan tanpa internet.").small().color(theme::dim()));
             }
             // Jadwalkan permintaan: posisi harus diam sebentar (mis. saat menahan tombol panah) agar tidak membanjiri server
             let auto = self.settings.explorer_auto;
@@ -2837,7 +2952,7 @@ impl App {
                 Some(Ok(r)) if r.moves.is_empty() => {
                     ui.label(
                         RichText::new("Tidak ada partai di database ini untuk posisi ini.")
-                            .color(theme::TEXT_DIM),
+                            .color(theme::dim()),
                     );
                 }
                 Some(Ok(r)) => {
@@ -2847,7 +2962,7 @@ impl App {
                     ui.colored_label(Color32::from_rgb(230, 120, 90), e);
                 }
                 None if loading || self.board.explorer_want.is_some() => {
-                    ui.label(RichText::new("Memuat…").color(theme::TEXT_DIM));
+                    ui.label(RichText::new("Memuat…").color(theme::dim()));
                 }
                 None => {}
             }
@@ -2855,7 +2970,7 @@ impl App {
         ui.label(
             RichText::new("Chess.com tidak menyediakan database pembukaan untuk aplikasi lain, jadi yang tersedia: Master, Lichess, Pemain Lichess (online), dan Partai saya (offline).")
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
         );
         if let Some(u) = play {
             if let Some(m) = features::uci_to_move(pos, &u) {
@@ -3130,7 +3245,7 @@ fn explorer_table(
     let mut play = None;
     let total = (r.white + r.draws + r.black).max(1);
     ui.label(
-        RichText::new(format!("{} partai", r.white + r.draws + r.black)).color(theme::TEXT_DIM),
+        RichText::new(format!("{} partai", r.white + r.draws + r.black)).color(theme::dim()),
     );
     let has_mine = r.moves.iter().any(|m| mine(&m.uci).is_some());
     let has_rating = r.moves.iter().any(|m| m.average_rating.is_some());
@@ -3139,18 +3254,18 @@ fn explorer_table(
         .spacing([8.0, 4.0])
         .striped(true)
         .show(ui, |ui| {
-            ui.label(RichText::new("Langkah").small().color(theme::TEXT_DIM));
-            ui.label(RichText::new("Partai").small().color(theme::TEXT_DIM));
+            ui.label(RichText::new("Langkah").small().color(theme::dim()));
+            ui.label(RichText::new("Partai").small().color(theme::dim()));
             ui.label(
                 RichText::new("Putih / Seri / Hitam")
                     .small()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::dim()),
             );
             if has_rating {
-                ui.label(RichText::new("Rating").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Rating").small().color(theme::dim()));
             }
             if has_mine {
-                ui.label(RichText::new("Skormu").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Skormu").small().color(theme::dim()));
             }
             ui.end_row();
             for m in r.moves.iter().take(15) {

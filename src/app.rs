@@ -1185,24 +1185,63 @@ pub fn class_color(c: MoveClass) -> Color32 {
     }
 }
 
-/// Tampilkan komentar sebagai bagian-bagian yang bisa dilipat.
+/// Tampilkan komentar posisi: judul singkat, chip per bagian (Posisi, Ancaman, Peluang, …),
+/// lalu isi satu bagian yang dipilih — tidak menumpuk ke bawah.
 pub fn show_commentary(ui: &mut egui::Ui, c: &Commentary, id: &str) {
+    let p = theme::pal();
     if !c.headline.is_empty() {
-        ui.label(RichText::new(&c.headline).strong().size(15.0));
-        ui.add_space(4.0);
+        ui.label(theme::h3(&c.headline));
+        ui.add_space(6.0);
     }
-    for (i, s) in c.sections.iter().enumerate() {
-        egui::CollapsingHeader::new(RichText::new(&s.title).strong())
-            .id_salt(format!("{}-{}", id, i))
-            .default_open(true)
-            .show(ui, |ui| {
-                for item in &s.items {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("•");
-                        ui.label(item);
-                    });
-                }
-            });
+    if c.sections.is_empty() {
+        return;
+    }
+    let key = egui::Id::new(("commentary_sel", id));
+    let mut sel: usize = ui.data(|d| d.get_temp(key)).unwrap_or(0);
+    let meta = |t: &str| -> (&'static str, Color32, bool) {
+        match t {
+            "Evaluasi" => ("Posisi", p.info, false),
+            "Ancaman lawan" => ("Ancaman", p.danger, true),
+            "Peluang" => ("Peluang", p.accent, true),
+            "Keuntungan & kelemahan" => ("Plus / minus", p.warn, false),
+            "Strategi yang disarankan" => ("Strategi", p.accent_hi, false),
+            _ => ("Lainnya", p.dim, false),
+        }
+    };
+    let real = |items: &[String]| {
+        items
+            .iter()
+            .filter(|i| {
+                let l = i.to_lowercase();
+                !(l.starts_with("tidak ada") || l.starts_with("belum ada") || l.contains("tidak ada ancaman"))
+            })
+            .count()
+    };
+    sel = sel.min(c.sections.len() - 1);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        for (i, s) in c.sections.iter().enumerate() {
+            let (label, color, count) = meta(&s.title);
+            let badge = count.then(|| (real(&s.items), color));
+            if theme::chip(ui, label, sel == i, badge).clicked() {
+                sel = i;
+            }
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(key, sel));
+    ui.add_space(6.0);
+    if let Some(s) = c.sections.get(sel) {
+        let (_, color, _) = meta(&s.title);
+        theme::callout(ui, color, |ui| {
+            ui.label(theme::caps(&s.title).color(color));
+            for item in &s.items {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new("•").color(color));
+                    ui.label(item);
+                });
+            }
+        });
     }
 }
 
@@ -1215,21 +1254,21 @@ pub fn hbar(
     color: Color32,
     suffix: &str,
 ) -> egui::Response {
+    let w = ui.available_width();
+    let lw = (w * 0.40).min(200.0);
+    let sw = 92.0;
+    let bw = (w - lw - sw - 16.0).max(40.0);
     ui.horizontal(|ui| {
-        ui.add_sized([210.0, 18.0], egui::Label::new(label).truncate());
-        let w = 260.0;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 16.0), egui::Sense::hover());
+        ui.set_height(22.0);
+        theme::cell(ui, lw, RichText::new(label).size(13.0));
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(bw, 10.0), egui::Sense::hover());
         let p = ui.painter();
-        p.rect_filled(rect, 3.0, ui.visuals().extreme_bg_color);
-        let frac = if max > 0.0 {
-            (value / max).clamp(0.0, 1.0)
-        } else {
-            0.0
-        } as f32;
+        p.rect_filled(rect, 5.0, theme::pal().sunken);
+        let frac = if max > 0.0 { (value / max).clamp(0.0, 1.0) } else { 0.0 } as f32;
         let mut r = rect;
-        r.set_width(rect.width() * frac);
-        p.rect_filled(r, 3.0, color);
-        ui.label(suffix);
+        r.set_width((rect.width() * frac).max(if frac > 0.0 { 6.0 } else { 0.0 }));
+        p.rect_filled(r, 5.0, color);
+        theme::cell(ui, sw, theme::small(suffix));
     })
     .response
 }
@@ -1279,12 +1318,14 @@ impl eframe::App for App {
         self.poll_job();
 
         egui::SidePanel::left("nav")
-            .exact_width(168.0)
+            .exact_width(theme::nav_width(ctx))
             .resizable(false)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::NAV_BG)
-                    .inner_margin(egui::Margin::symmetric(8, 10)),
+                    .fill(theme::pal().nav)
+                    .stroke(egui::Stroke::new(1.0_f32, theme::pal().border))
+                    .inner_margin(egui::Margin::symmetric(10, 14)),
             )
             .show(ctx, |ui| self.nav(ui));
 
@@ -1333,72 +1374,99 @@ impl eframe::App for App {
 
 impl App {
     fn nav(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            RichText::new("♞ Chess Coach")
-                .size(19.0)
-                .strong()
-                .color(Color32::WHITE),
-        );
+        let compact = theme::nav_compact(ui.ctx());
+        let p = theme::pal();
+        // Logo + nama aplikasi
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+            ui.painter().rect_filled(r, 9.0, p.accent);
+            crate::board::draw_piece(ui.painter(), r.center(), 30.0, Color::White, shakmaty::Role::Knight);
+            if !compact {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.label(theme::h2("Chess Coach"));
+                    ui.label(theme::small(format!("v{}", env!("CARGO_PKG_VERSION"))).size(11.0));
+                });
+            }
+        });
+        ui.add_space(10.0);
+        {
+            let dark = self.settings.dark_mode;
+            let mut mode = dark;
+            if compact {
+                let icon = if dark { "☀" } else { "🌙" };
+                if theme::icon_button(ui, icon, "Ganti tema terang/gelap", 32.0).clicked() {
+                    mode = !dark;
+                }
+            } else {
+                theme::seg(ui, &mut mode, &[(true, "🌙  Gelap"), (false, "☀  Terang")]);
+            }
+            if mode != dark {
+                self.settings.dark_mode = mode;
+                theme::apply(ui.ctx(), &self.settings);
+                self.settings.save();
+            }
+        }
         ui.add_space(14.0);
+        if !compact {
+            ui.label(theme::caps("Menu"));
+            ui.add_space(2.0);
+        }
         let (_, due) = self.db.as_ref().map(|d| d.drill_counts()).unwrap_or((0, 0));
-        let items: [(Tab, &str, String); 7] = [
-            (Tab::Play, "♟", "Main".into()),
-            (Tab::Analysis, "🔍", "Analisis".into()),
-            (
-                Tab::Learn,
-                "🎓",
-                if due > 0 {
-                    format!("Belajar ({})", due)
-                } else {
-                    "Belajar".into()
-                },
-            ),
-            (Tab::Progress, "📈", "Progres".into()),
-            (Tab::Archive, "📁", "Arsip".into()),
-            (Tab::Stats, "📊", "Statistik".into()),
-            (Tab::Settings, "⚙", "Pengaturan".into()),
+        let items: [(Tab, &str, &str, Option<usize>); 7] = [
+            (Tab::Play, "♟", "Main", None),
+            (Tab::Analysis, "🔍", "Analisis", None),
+            (Tab::Learn, "🎓", "Belajar", Some(due.max(0) as usize)),
+            (Tab::Progress, "📈", "Progres", None),
+            (Tab::Archive, "📁", "Arsip", None),
+            (Tab::Stats, "📊", "Statistik", None),
+            (Tab::Settings, "⚙", "Pengaturan", None),
         ];
-        for (t, icon, label) in items {
-            if theme::nav_item(ui, icon, &label, self.tab == t).clicked() {
+        ui.spacing_mut().item_spacing.y = 3.0;
+        for (t, icon, label, badge) in items {
+            if theme::nav_item(ui, icon, label, badge, self.tab == t, compact).clicked() {
                 self.tab = t;
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            // Status engine & job
-            if !self.engine_error.is_empty() {
-                ui.label(
-                    RichText::new("● Engine bermasalah")
-                        .color(Color32::from_rgb(230, 90, 90))
-                        .small(),
-                )
-                .on_hover_text(&self.engine_error);
+            ui.spacing_mut().item_spacing.y = 6.0;
+            // Status engine
+            let (dot, txt, tip) = if !self.engine_error.is_empty() {
+                (p.danger, "Engine bermasalah".to_string(), self.engine_error.clone())
             } else if self.engine_name.is_empty() {
-                ui.label(RichText::new("● menghubungkan engine…").weak().small());
+                (p.warn, "Menghubungkan engine…".to_string(), String::new())
             } else {
-                ui.label(
-                    RichText::new(format!("● {}", self.engine_name))
-                        .color(theme::GREEN)
-                        .small(),
-                );
-            }
+                (p.accent, self.engine_name.clone(), "Engine aktif".to_string())
+            };
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
+                ui.painter().circle_filled(r.center(), 4.0, dot);
+                if !compact {
+                    ui.add(egui::Label::new(theme::small(txt).size(11.5)).truncate());
+                }
+            })
+            .response
+            .on_hover_text(tip);
             if let Some(j) = &self.job {
                 let (g, gs, d, t) = j.progress;
                 let frac = if t > 0 { d as f32 / t as f32 } else { 0.0 };
-                ui.add(
-                    egui::ProgressBar::new(frac)
-                        .desired_width(148.0)
-                        .text(format!("Review {}/{}", g.max(1), gs.max(1))),
-                );
+                if !compact {
+                    ui.label(theme::small(format!("Review {}/{}", g.max(1), gs.max(1))).size(11.5));
+                }
+                theme::progress(ui, frac, ui.available_width(), p.accent);
             }
-            ui.add_space(6.0);
+            ui.add_space(2.0);
+            // Profil
             let mut switch_to = None;
+            let name = self.settings.profile().name.clone();
+            let initial: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
             egui::ComboBox::from_id_salt("profile_pick")
-                .width(148.0)
-                .selected_text(format!("👤 {}", self.settings.profile().name))
+                .width(ui.available_width())
+                .selected_text(if compact { initial } else { format!("👤  {}", name) })
                 .show_ui(ui, |ui| {
-                    for (i, p) in self.settings.profiles.iter().enumerate() {
+                    for (i, pr) in self.settings.profiles.iter().enumerate() {
                         if ui
-                            .selectable_label(i == self.settings.active_profile, &p.name)
+                            .selectable_label(i == self.settings.active_profile, &pr.name)
                             .clicked()
                         {
                             switch_to = Some(i);
@@ -1415,17 +1483,20 @@ impl App {
                     self.switch_profile(i);
                 }
             }
-            ui.label(RichText::new("Pengguna").weak().small());
+            if !compact {
+                ui.label(theme::caps("Pengguna"));
+            }
             ui.add_space(6.0);
+            // Dukungan
+            let label = if compact { "♥" } else { "♥  Dukung developer" };
             if ui
-                .add_sized(
-                    [ui.available_width(), 28.0],
-                    egui::Button::new(RichText::new("☕ Dukung developer").color(Color32::WHITE))
-                        .fill(Color32::from_rgb(200, 45, 50)),
+                .add(
+                    egui::Button::new(theme::medium(label).size(13.0).color(p.danger))
+                        .min_size(egui::vec2(ui.available_width(), 32.0))
+                        .fill(p.danger_soft)
+                        .corner_radius(8.0),
                 )
-                .on_hover_text(
-                    "Chess Coach gratis & open source. Dukungan lewat QRIS membantu pengembangan.",
-                )
+                .on_hover_text("Chess Coach gratis & open source. Dukungan lewat QRIS membantu pengembangan.")
                 .clicked()
             {
                 self.show_support = true;
@@ -1447,8 +1518,9 @@ impl App {
     /// Jendela QRIS untuk mendukung pengembang.
     fn support_dialog(&mut self, ctx: &egui::Context) {
         if self.support_tex.is_none() {
-            if let Some(pm) =
-                tiny_skia::Pixmap::decode_png(include_bytes!("../assets/support/qris.png")).ok()
+            if let Some(pm) = tiny_skia::Pixmap::decode_png(include_bytes!("../assets/support/qris.png"))
+                .ok()
+                .map(|q| crate::render::support_card_img(&q))
             {
                 let mut rgba = Vec::with_capacity(pm.data().len());
                 for p in pm.pixels() {
@@ -1464,19 +1536,19 @@ impl App {
             }
         }
         let mut open = true;
-        egui::Window::new("☕ Dukung developer")
+        egui::Window::new(theme::h2("Dukung developer"))
             .collapsible(false)
             .resizable(false)
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
-                ui.set_max_width(440.0);
-                ui.label(RichText::new("Chess Coach gratis dan open source (GPL-3.0).").strong());
-                ui.label("Kalau aplikasi ini membantu latihanmu, kamu bisa mendukung pengembangannya lewat QRIS — scan dengan aplikasi bank atau e-wallet apa pun. Nominal bebas, sepenuhnya sukarela.");
+                ui.set_max_width(400.0);
+                ui.label(theme::sub("Chess Coach gratis dan open source (GPL-3.0). Kalau aplikasi ini membantu latihanmu, kamu bisa mendukung pengembangannya lewat QRIS. Nominal bebas, sepenuhnya sukarela."));
                 ui.add_space(6.0);
                 if let Some(t) = &self.support_tex {
                     let size = t.size_vec2();
-                    let w = 430.0_f32.min(size.x);
+                    let max_h = (ctx.screen_rect().height() - 240.0).max(300.0);
+                    let w = 400.0_f32.min(max_h * size.x / size.y);
                     ui.vertical_centered(|ui| {
                         ui.add(egui::Image::new((t.id(), egui::vec2(w, w * size.y / size.x))));
                     });

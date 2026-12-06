@@ -1162,15 +1162,127 @@ pub enum HintAction {
     Retry,
     /// Tampilkan variasi jawaban di papan sampai langkah ke-i (indeks 0)
     Show(usize),
+    /// Tutup variasi jawaban di papan
+    Close,
 }
 
 // ---------------------------------------------------------------------------
 // Variasi yang bisa diklik & pratinjau di papan
 // ---------------------------------------------------------------------------
 
-/// Daftar langkah variasi; setiap langkah bisa diklik untuk ditampilkan di papan.
-/// `active` = indeks langkah yang sedang tampil. `persp` = ubah kalimat langkah lawan ke sudut pandang `me`.
-/// Mengembalikan indeks langkah yang diklik.
+/// Aksi dari kartu langkah variasi.
+pub enum StepAct {
+    None,
+    /// Tampilkan posisi setelah langkah ke-i di papan
+    Show(usize),
+    /// Tutup pratinjau / kembali ke jalur utama
+    Close,
+}
+
+/// Kartu langkah variasi: satu langkah tampil penuh (siapa, langkah, alasannya), penanda posisi,
+/// dan navigasi ⏮ ◀ ▶ ⏭ yang menggerakkan papan. Tidak menumpuk semua langkah ke bawah.
+/// `active` = langkah yang sedang tampil di papan. `persp` = ubah kalimat langkah lawan ke sudut
+/// pandang `me`. `closable` = tampilkan tombol tutup saat variasi sedang tampil.
+pub fn step_card(
+    ui: &mut egui::Ui,
+    steps: &[StepExpl],
+    me: Color,
+    active: Option<usize>,
+    persp: bool,
+    closable: bool,
+) -> StepAct {
+    let p = crate::theme::pal();
+    let n = steps.len();
+    if n == 0 {
+        return StepAct::None;
+    }
+    let mut act = StepAct::None;
+    let cur = active.unwrap_or(0).min(n - 1);
+    let colors: Vec<Color32> = steps
+        .iter()
+        .map(|s| if s.mover == me { p.accent } else { p.danger })
+        .collect();
+    if let Some(i) = crate::theme::step_dots(ui, n, active, &colors) {
+        act = StepAct::Show(i);
+    }
+    ui.add_space(6.0);
+    let st = &steps[cur];
+    let mine = st.mover == me;
+    let col = colors[cur];
+    crate::theme::callout(ui, col, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(crate::theme::caps(format!("Langkah {} dari {}", cur + 1, n)).color(col));
+            ui.label(crate::theme::small(if persp {
+                if mine { "· langkahmu" } else { "· balasan lawan" }
+            } else if st.mover == Color::White {
+                "· Putih"
+            } else {
+                "· Hitam"
+            }));
+        });
+        ui.label(crate::theme::h2(&st.label).size(18.0));
+        let rs: Vec<String> = st
+            .reasons
+            .iter()
+            .map(|x| if mine || !persp { x.clone() } else { opp_view(x) })
+            .collect();
+        if rs.is_empty() {
+            ui.label(crate::theme::sub("Langkah tenang — memperbaiki posisi buah."));
+        }
+        for r in rs {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(RichText::new("•").color(col));
+                ui.label(capital(&r));
+            });
+        }
+    });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| {
+            ui.add_enabled(en, egui::Button::new(RichText::new(t).size(14.0)).min_size(egui::vec2(36.0, 30.0)))
+                .on_hover_text(tip)
+                .clicked()
+        };
+        let shown = active.is_some();
+        if b(ui, "⏮", "Langkah pertama", shown && cur > 0) {
+            act = StepAct::Show(0);
+        }
+        if b(ui, "◀", "Langkah sebelumnya (←)", shown && cur > 0) {
+            act = StepAct::Show(cur - 1);
+        }
+        let next_lbl = if shown { "▶" } else { "▶  Lihat di papan" };
+        if ui
+            .add(
+                egui::Button::new(RichText::new(next_lbl).size(14.0).color(p.on_accent))
+                    .fill(p.accent)
+                    .min_size(egui::vec2(if shown { 36.0 } else { 140.0 }, 30.0)),
+            )
+            .on_hover_text("Langkah berikutnya (→)")
+            .clicked()
+        {
+            act = StepAct::Show(if shown { (cur + 1).min(n - 1) } else { 0 });
+        }
+        if b(ui, "⏭", "Langkah terakhir", cur + 1 < n || !shown) {
+            act = StepAct::Show(n - 1);
+        }
+        if closable && shown {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(egui::Button::new(RichText::new("✕  Tutup").size(13.0)).min_size(egui::vec2(0.0, 30.0)))
+                    .on_hover_text("Kembali ke posisi semula (Esc)")
+                    .clicked()
+                {
+                    act = StepAct::Close;
+                }
+            });
+        }
+    });
+    act
+}
+
+/// Versi lama (daftar langkah) — kini kartu langkah. Mengembalikan indeks langkah yang dipilih.
 pub fn step_list(
     ui: &mut egui::Ui,
     steps: &[StepExpl],
@@ -1178,50 +1290,10 @@ pub fn step_list(
     active: Option<usize>,
     persp: bool,
 ) -> Option<usize> {
-    let mut clicked = None;
-    for (i, st) in steps.iter().enumerate() {
-        let mine = st.mover == me;
-        ui.horizontal_wrapped(|ui| {
-            let col = if mine {
-                Color32::from_rgb(30, 110, 40)
-            } else {
-                Color32::from_rgb(160, 40, 40)
-            };
-            let on = active == Some(i);
-            let txt = if on {
-                RichText::new(format!("▶ {}", st.label))
-                    .strong()
-                    .color(Color32::WHITE)
-                    .background_color(col)
-            } else {
-                RichText::new(&st.label).strong().color(col).underline()
-            };
-            let r = ui
-                .add(egui::Label::new(txt).sense(egui::Sense::CLICK))
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Klik untuk melihat posisi setelah langkah ini di papan");
-            if r.clicked() {
-                clicked = Some(i);
-            }
-            let rs: Vec<String> = st
-                .reasons
-                .iter()
-                .map(|x| {
-                    if mine || !persp {
-                        x.clone()
-                    } else {
-                        opp_view(x)
-                    }
-                })
-                .collect();
-            ui.label(if rs.is_empty() {
-                "langkah tenang".to_string()
-            } else {
-                rs.join("; ")
-            });
-        });
+    match step_card(ui, steps, me, active, persp, false) {
+        StepAct::Show(i) => Some(i),
+        _ => None,
     }
-    clicked
 }
 
 /// Sedang mengetik di kotak teks? (tombol panah dipakai untuk kursor, bukan navigasi papan).
@@ -1232,10 +1304,8 @@ pub fn typing(ctx: &egui::Context) -> bool {
         .unwrap_or(false)
 }
 
-/// Keterangan singkat cara memakai daftar langkah yang bisa diklik.
-pub fn step_list_hint(ui: &mut egui::Ui) {
-    ui.label(RichText::new("Klik langkah untuk melihatnya di papan, lalu ◀ ▶ (atau tombol panah ← →) untuk lanjut.").small().italics().color(Color32::from_rgb(0x55, 0x55, 0x55)));
-}
+/// Petunjuk cara memakai kartu langkah (kini cukup tooltip pada tombolnya).
+pub fn step_list_hint(_ui: &mut egui::Ui) {}
 
 /// Pratinjau variasi di papan yang tidak punya pohon langkah (Belajar, Drill, Main).
 #[derive(Clone)]
@@ -1322,46 +1392,39 @@ impl LinePreview {
         }
     }
 
-    /// Bilah navigasi pratinjau.
+    /// Bilah navigasi pratinjau (satu baris).
     pub fn nav(&mut self, ui: &mut egui::Ui) -> PreviewNav {
         let mut out = PreviewNav::None;
         let n = self.len();
         let (_, _, label) = self.position();
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("👁 Variasi di papan").strong());
-            ui.label(if self.upto == 0 {
-                "posisi awal".to_string()
-            } else {
-                format!("{}  ({}/{})", label, self.upto, n)
+        let p = crate::theme::pal();
+        egui::Frame::new()
+            .fill(p.info_soft)
+            .corner_radius(8.0)
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(crate::theme::caps("Pratinjau").color(p.info));
+                    ui.label(crate::theme::bold(if self.upto == 0 {
+                        "posisi awal".to_string()
+                    } else {
+                        format!("{}  {}/{}", label, self.upto, n)
+                    }));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("✕").on_hover_text("Tutup pratinjau (Esc)").clicked() {
+                            out = PreviewNav::Close;
+                        }
+                        if ui.button("▶").on_hover_text("Langkah berikutnya (→)").clicked() {
+                            self.forward();
+                        }
+                        if ui.button("◀").on_hover_text("Langkah sebelumnya (←)").clicked() {
+                            self.back();
+                        }
+                    });
+                });
             });
-            if ui.button("⏮").on_hover_text("Posisi awal").clicked() {
-                self.upto = 0;
-            }
-            if ui
-                .button("◀")
-                .on_hover_text("Langkah sebelumnya (←)")
-                .clicked()
-            {
-                self.back();
-            }
-            if ui
-                .button("▶")
-                .on_hover_text("Langkah berikutnya (→)")
-                .clicked()
-            {
-                self.forward();
-            }
-            if ui.button("⏭").on_hover_text("Akhir variasi").clicked() {
-                self.upto = n;
-            }
-            if ui
-                .button("✕ Tutup")
-                .on_hover_text("Kembali ke posisi semula (Esc)")
-                .clicked()
-            {
-                out = PreviewNav::Close;
-            }
-        });
         out
     }
 
@@ -1391,46 +1454,49 @@ impl LinePreview {
     }
 }
 
-/// Panel petunjuk bertahap. `allow_reveal` = tombol tahap 4 boleh ditampilkan.
+/// Panel petunjuk bertahap: tahap yang sudah dibuka tampil sebagai langkah bernomor,
+/// tahap berikutnya hanya satu tombol. Jawaban (tahap 4) memakai kartu langkah.
 pub fn show_panel(ui: &mut egui::Ui, s: &CoachSession, allow_reveal: bool) -> HintAction {
+    use crate::theme;
+    let p = theme::pal();
     let mut act = HintAction::None;
-    let dark = Color32::from_rgb(0x22, 0x22, 0x22);
     if let Some(w) = &s.wrong {
-        crate::theme::coach_bubble(ui, Color32::from_rgb(220, 90, 70), |ui| {
-            ui.label(
-                RichText::new(format!("✘ {}", w.headline))
-                    .strong()
-                    .size(15.5),
-            );
+        theme::callout(ui, p.danger, |ui| {
+            ui.label(theme::caps("Belum tepat").color(p.danger));
+            ui.label(theme::h3(&w.headline));
             for l in &w.lines {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("•");
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new("•").color(p.danger));
                     ui.label(l);
                 });
             }
-            ui.label(RichText::new("Panah merah bernomor = balasan lawan · abu-abu = langkahmu · hijau bertanda × = penjagaan yang hilang").small().color(dark));
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                if ui.button(RichText::new("↺ Coba lagi").strong()).clicked() {
-                    act = HintAction::Retry;
-                }
-                if s.stage < 4 && ui.button(next_label(s.stage)).clicked() {
-                    act = HintAction::Next;
-                }
-            });
+            ui.label(theme::small("Panah merah bernomor = balasan lawan · abu-abu = langkahmu · hijau bertanda × = penjagaan yang hilang"));
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if ui
+                .add(egui::Button::new(theme::bold("↺  Coba lagi").color(p.on_accent)).fill(p.accent).min_size(egui::vec2(0.0, 30.0)))
+                .clicked()
+            {
+                act = HintAction::Retry;
+            }
+            if s.stage < 4 && ui.add(egui::Button::new(next_label(s.stage)).min_size(egui::vec2(0.0, 30.0))).clicked() {
+                act = HintAction::Next;
+            }
         });
         return act;
     }
     if s.wrong_req.is_some() {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label("Pelatih memeriksa balasan lawan…");
+            ui.label(theme::sub("Pelatih memeriksa balasan lawan…"));
         });
         return act;
     }
     if s.stage == 0 {
         if ui
-            .button(RichText::new("💡 Petunjuk 1: lihat situasi").strong())
+            .add(egui::Button::new(theme::bold("💡  Petunjuk 1: lihat situasi")).min_size(egui::vec2(0.0, 32.0)))
             .clicked()
         {
             act = HintAction::Next;
@@ -1440,77 +1506,81 @@ pub fn show_panel(ui: &mut egui::Ui, s: &CoachSession, allow_reveal: bool) -> Hi
     if !s.ready() {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label("Pelatih membaca posisi…");
+            ui.label(theme::sub("Pelatih membaca posisi…"));
         });
         return act;
     }
-    crate::theme::coach_bubble(ui, crate::theme::GREEN, |ui| {
-        if let Some(sit) = &s.situation {
-            ui.label(RichText::new("1 · Situasi di papan").strong());
-            for l in &sit.lines {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("•");
-                    ui.label(l);
-                });
-            }
-            ui.label(RichText::new("Panah merah = ancaman/rencana lawan · hijau = penjagaanmu · petak merah = sasaran").small().color(dark));
+    let stage_head = |ui: &mut egui::Ui, n: u8, title: &str| {
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+            ui.painter().circle_filled(r.center(), 10.0, p.accent);
+            ui.painter().text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                n.to_string(),
+                egui::FontId::new(11.0, theme::fam("semibold")),
+                p.on_accent,
+            );
+            ui.label(theme::h3(title));
+        });
+    };
+    if let Some(sit) = &s.situation {
+        stage_head(ui, 1, "Situasi di papan");
+        for l in &sit.lines {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(26.0);
+                ui.label(l);
+            });
         }
-        if s.stage >= 2 {
-            if let Some((st, why)) = &s.strategy {
-                ui.add_space(4.0);
-                ui.label(RichText::new(format!("2 · Strategi: {}", st.label())).strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(26.0);
+            ui.label(theme::small("Panah merah = ancaman/rencana lawan · hijau = penjagaanmu · petak merah = sasaran"));
+        });
+    }
+    if s.stage >= 2 {
+        if let Some((st, why)) = &s.strategy {
+            ui.add_space(6.0);
+            stage_head(ui, 2, &format!("Strategi: {}", st.label()));
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(26.0);
                 ui.label(st.idea());
-                ui.label(RichText::new(why).italics());
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(26.0);
+                ui.label(theme::sub(why.as_str()).italics());
+            });
+        }
+    }
+    if s.stage >= 3 {
+        if let (Some(pos), Some(bm)) = (&s.pos, s.best_move()) {
+            let sq = match bm {
+                Move::Castle { king, .. } => king,
+                _ => bm.from().unwrap_or(bm.to()),
+            };
+            ui.add_space(6.0);
+            stage_head(ui, 3, &format!("Gerakkan {} (petak kuning)", piece_name(pos.board(), sq)));
+        }
+    }
+    if s.stage >= 4 {
+        if let Some(pos) = &s.pos {
+            ui.add_space(6.0);
+            stage_head(ui, 4, "Jawaban");
+            match step_card(ui, &s.answer_steps, pos.turn(), s.line_active, true, true) {
+                StepAct::Show(i) => act = HintAction::Show(i),
+                StepAct::Close => act = HintAction::Close,
+                StepAct::None => {}
             }
         }
-        if s.stage >= 3 {
-            if let (Some(pos), Some(bm)) = (&s.pos, s.best_move()) {
-                let sq = match bm {
-                    Move::Castle { king, .. } => king,
-                    _ => bm.from().unwrap_or(bm.to()),
-                };
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!(
-                        "3 · Gerakkan {} (petak kuning)",
-                        piece_name(pos.board(), sq)
-                    ))
-                    .strong(),
-                );
-            }
-        }
-        if s.stage >= 4 {
-            if let Some(pos) = &s.pos {
-                ui.add_space(4.0);
-                let first = s
-                    .answer_steps
-                    .first()
-                    .map(|x| x.label.clone())
-                    .unwrap_or_default();
-                ui.label(
-                    RichText::new(format!("4 · Jawaban: {}", first))
-                        .strong()
-                        .color(Color32::from_rgb(30, 110, 40)),
-                );
-                if let Some(i) = step_list(ui, &s.answer_steps, pos.turn(), s.line_active, true) {
-                    act = HintAction::Show(i);
-                }
-                step_list_hint(ui);
-                ui.label(
-                    RichText::new(
-                        "Panah hijau bernomor = langkahmu · merah bernomor = balasan lawan",
-                    )
-                    .small()
-                    .color(dark),
-                );
-            }
-        }
-        ui.add_space(4.0);
-        if s.stage < 4 && (s.stage < 3 || allow_reveal) && ui.button(next_label(s.stage)).clicked()
-        {
-            act = HintAction::Next;
-        }
-    });
+    }
+    ui.add_space(8.0);
+    if s.stage < 4
+        && (s.stage < 3 || allow_reveal)
+        && ui
+            .add(egui::Button::new(next_label(s.stage)).min_size(egui::vec2(0.0, 30.0)))
+            .clicked()
+    {
+        act = HintAction::Next;
+    }
     act
 }
 

@@ -164,17 +164,18 @@ impl App {
             }
         }
         egui::SidePanel::right("drill_side")
-            .exact_width(440.0)
+            .exact_width(crate::theme::side_width(ctx))
             .resizable(false)
-            .frame(egui::Frame::new().fill(crate::theme::PANEL))
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(crate::theme::panel()).stroke(egui::Stroke::new(1.0_f32, crate::theme::pal().border)))
             .show(ctx, |ui| {
-                crate::theme::panel_header(ui, "Latihan kesalahanku");
+                crate::theme::panel_header_sub(ui, "Latihan kesalahanku", "Posisi dari partaimu sendiri — dihitung berhasil hanya tanpa bantuan");
                 egui::ScrollArea::vertical()
                     .id_salt("drill_scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         egui::Frame::new()
-                            .inner_margin(egui::Margin::same(12))
+                            .inner_margin(egui::Margin { left: 16, right: 16, top: 0, bottom: 12 })
                             .show(ui, |ui| self.drill_panel(ui));
                     });
             });
@@ -242,7 +243,13 @@ impl App {
                 max_size: side,
                 ..Default::default()
             };
-            for ev in view.show_pos(ui, &board_pos) {
+            let pad = board::center_pad(ui, side, 0.0, 0.0);
+            let evs = ui.horizontal(|ui| {
+                ui.add_space(pad);
+                view.show_pos(ui, &board_pos)
+            })
+            .inner;
+            for ev in evs {
                 match ev {
                     BoardEvent::Pick(sq) => self.drill.selected = Some(sq),
                     BoardEvent::Drop { from, to } => {
@@ -320,7 +327,7 @@ impl App {
                 "{} posisi tersimpan · {} jatuh tempo hari ini",
                 total, due
             ))
-            .color(theme::TEXT_DIM),
+            .color(theme::dim()),
         );
         if self.drill.session_total > 0 {
             ui.label(format!(
@@ -389,7 +396,7 @@ impl App {
                 m.san,
                 m.class.label().to_lowercase()
             ))
-            .color(theme::TEXT_DIM),
+            .color(theme::dim()),
         );
         if self.drill.coach.attempts > 0 && self.drill.result.is_none() {
             ui.label(
@@ -409,7 +416,7 @@ impl App {
             theme::coach_bubble(
                 ui,
                 if ok {
-                    theme::GREEN
+                    theme::accent()
                 } else {
                     Color32::from_rgb(220, 90, 70)
                 },
@@ -482,7 +489,7 @@ impl App {
                     self.drill.user_move = None;
                     self.drill.after = None;
                 }
-                crate::coach::HintAction::Show(_) | crate::coach::HintAction::None => {}
+                crate::coach::HintAction::Show(_) | crate::coach::HintAction::Close | crate::coach::HintAction::None => {}
             }
         }
         if let Some((start, i)) = preview_click {

@@ -141,25 +141,27 @@ fn positions_of(o: &Opening) -> Vec<(Chess, Option<shakmaty::Move>)> {
 impl App {
     pub fn ui_learn(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("learn_top")
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::PANEL_HEAD)
-                    .inner_margin(egui::Margin::symmetric(0, 0)),
+                    .fill(theme::panel())
+                    .stroke(egui::Stroke::new(1.0_f32, theme::pal().border))
+                    .inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 0 }),
             )
             .show(ctx, |ui| {
                 let due = self.db.as_ref().map(|d| d.drill_counts().1).unwrap_or(0);
                 let drill = if due > 0 {
-                    format!("🔁 Latihan kesalahanku ({})", due)
+                    format!("🔁  Latihan kesalahanku · {}", due)
                 } else {
-                    "🔁 Latihan kesalahanku".into()
+                    "🔁  Latihan kesalahanku".into()
                 };
                 let mut s = self.learn.section;
                 theme::tabs(
                     ui,
                     &mut s,
                     &[
-                        (Section::Openings, "📖 Pembukaan"),
-                        (Section::Courses, "♞ Middlegame & Endgame"),
+                        (Section::Openings, "📖  Pembukaan"),
+                        (Section::Courses, "♞  Middlegame & Endgame"),
                         (Section::Drill, &drill),
                     ],
                 );
@@ -194,12 +196,14 @@ impl App {
             });
         }
         egui::SidePanel::right("learn_open_panel")
-            .exact_width(460.0)
+            .exact_width(theme::side_width(ctx))
             .resizable(false)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::PANEL)
-                    .inner_margin(egui::Margin::same(12)),
+                    .fill(theme::panel())
+                    .stroke(egui::Stroke::new(1.0_f32, theme::pal().border))
+                    .inner_margin(egui::Margin { left: 16, right: 16, top: 14, bottom: 12 }),
             )
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
@@ -240,7 +244,12 @@ impl App {
                 max_size: side,
                 ..Default::default()
             };
-            let events = view.show_pos(ui, &pos);
+            let pad = board::center_pad(ui, side, 0.0, 0.0);
+            let events = ui.horizontal(|ui| {
+                ui.add_space(pad);
+                view.show_pos(ui, &pos)
+            })
+            .inner;
             if quiz {
                 for ev in events {
                     let tried = match ev {
@@ -304,7 +313,7 @@ impl App {
 
     fn learn_family_list(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Pembukaan").size(20.0).strong());
-        ui.label(RichText::new("Database 3.800+ varian bernama (ECO A00–E99). ★ = ada penjelasan arah serangan, rencana, dan taktik.").small().color(theme::TEXT_DIM));
+        ui.label(RichText::new("Database 3.800+ varian bernama (ECO A00–E99). ★ = ada penjelasan arah serangan, rencana, dan taktik.").small().color(theme::dim()));
         ui.add(
             egui::TextEdit::singleline(&mut self.learn.search)
                 .hint_text("🔍 Cari nama atau kode ECO (mis. Najdorf, C42)…")
@@ -344,13 +353,13 @@ impl App {
         for (name, n, eco) in &with {
             theme::card(ui, |ui| {
                 let r = ui.horizontal(|ui| {
-                    ui.label(RichText::new("★").color(theme::GREEN));
+                    ui.label(RichText::new("★").color(theme::accent()));
                     ui.label(RichText::new(name).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             RichText::new(format!("{} · {} varian", eco, n))
                                 .small()
-                                .color(theme::TEXT_DIM),
+                                .color(theme::dim()),
                         );
                     });
                 });
@@ -406,9 +415,9 @@ impl App {
             ui.add_space(4.0);
             theme::card(ui, |ui| {
                 ui.label(RichText::new("Arah serangan").strong());
-                ui.label(RichText::new("Putih").color(Color32::WHITE).strong());
+                ui.label(RichText::new("Putih").color(theme::text()).strong());
                 ui.label(&f.attack_white);
-                ui.label(RichText::new("Hitam").color(Color32::WHITE).strong());
+                ui.label(RichText::new("Hitam").color(theme::text()).strong());
                 ui.label(&f.attack_black);
             });
             let list = |ui: &mut egui::Ui, title: &str, items: &Vec<String>, open: bool| {
@@ -443,14 +452,14 @@ impl App {
                     });
             }
         } else {
-            ui.label(RichText::new("Belum ada penjelasan tertulis untuk keluarga ini. Kamu tetap bisa menelusuri variasinya; setiap langkah dijelaskan otomatis (perkembangan, pusat, ancaman, struktur pion).").color(theme::TEXT_DIM));
+            ui.label(RichText::new("Belum ada penjelasan tertulis untuk keluarga ini. Kamu tetap bisa menelusuri variasinya; setiap langkah dijelaskan otomatis (perkembangan, pusat, ancaman, struktur pion).").color(theme::dim()));
             ui.label(
                 RichText::new(format!(
                     "Tambahkan sendiri: buat file .json di {}",
                     content::user_content_dir().display()
                 ))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
             );
         }
         ui.add_space(8.0);
@@ -521,7 +530,7 @@ impl App {
             RichText::new(o.pgn())
                 .monospace()
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
         );
         if let Some(f) = content::content().family_for(&o.name) {
             for n in content::content().variation_notes(f, &o.name) {
@@ -551,7 +560,7 @@ impl App {
         });
         // Penjelasan per langkah
         egui::Frame::new()
-            .fill(theme::PANEL_HEAD)
+            .fill(theme::sunken())
             .corner_radius(4.0)
             .inner_margin(egui::Margin::same(8))
             .show(ui, |ui| {
@@ -570,9 +579,9 @@ impl App {
                         let why = explain::describe_move(before, &m);
                         if !why.is_empty() {
                             ui.label(RichText::new(why.join("; ")).small().color(if cur {
-                                Color32::WHITE
+                                theme::text()
                             } else {
-                                theme::TEXT_DIM
+                                theme::dim()
                             }));
                         }
                     }
@@ -637,7 +646,7 @@ impl App {
                             self.learn.quiz_score.0, self.learn.quiz_score.1
                         ))
                         .strong()
-                        .color(theme::GREEN),
+                        .color(theme::accent()),
                     );
                 } else {
                     ui.label(format!(
@@ -764,12 +773,14 @@ impl App {
             }
         }
         egui::SidePanel::right("learn_course_panel")
-            .exact_width(470.0)
+            .exact_width(theme::side_width(ctx))
             .resizable(false)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::PANEL)
-                    .inner_margin(egui::Margin::same(12)),
+                    .fill(theme::panel())
+                    .stroke(egui::Stroke::new(1.0_f32, theme::pal().border))
+                    .inner_margin(egui::Margin { left: 16, right: 16, top: 14, bottom: 12 }),
             )
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
@@ -815,7 +826,12 @@ impl App {
                 max_size: side,
                 ..Default::default()
             };
-            let events = view.show_pos(ui, &shown);
+            let pad = board::center_pad(ui, side, 0.0, 0.0);
+            let events = ui.horizontal(|ui| {
+                ui.add_space(pad);
+                view.show_pos(ui, &shown)
+            })
+            .inner;
             if !interactive {
                 return;
             }
@@ -892,7 +908,7 @@ impl App {
         ui.label(
             RichText::new("Fokus pelajaran: cara menilai kenapa satu langkah lebih baik dari yang lain, dengan variasi engine yang dijelaskan langkah demi langkah.")
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::dim()),
         );
         if !cont.errors.is_empty() {
             for e in &cont.errors {
@@ -927,7 +943,7 @@ impl App {
                 content::user_content_dir().display()
             ))
             .small()
-            .color(theme::TEXT_DIM),
+            .color(theme::dim()),
         );
         if let Some((c, l)) = pick {
             self.learn.course = Some(c);
@@ -995,7 +1011,7 @@ impl App {
                         theme::coach_bubble(
                             ui,
                             if cur {
-                                theme::GREEN
+                                theme::accent()
                             } else {
                                 Color32::from_rgb(180, 180, 180)
                             },
@@ -1031,14 +1047,14 @@ impl App {
                     });
                 } else if !self.learn.find_msg.is_empty() {
                     let col = if self.learn.find_ok == Some(true) {
-                        theme::GREEN
+                        theme::accent()
                     } else {
                         Color32::from_rgb(230, 120, 90)
                     };
                     ui.label(RichText::new(&self.learn.find_msg).strong().color(col));
                 }
                 if self.learn.find_ok == Some(true) && !s.after.is_empty() {
-                    theme::coach_bubble(ui, theme::GREEN, |ui| {
+                    theme::coach_bubble(ui, theme::accent(), |ui| {
                         ui.label(&s.after);
                     });
                 }
@@ -1121,7 +1137,7 @@ impl App {
                     };
                     self.play_from_position(base.clone(), base.turn(), &goal, 20);
                 }
-                ui.label(RichText::new("Stockfish bermain penuh (level 20) agar kamu belajar teknik melawan pertahanan terbaik.").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("Stockfish bermain penuh (level 20) agar kamu belajar teknik melawan pertahanan terbaik.").small().color(theme::dim()));
             }
             _ => {}
         }

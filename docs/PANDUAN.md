@@ -75,12 +75,27 @@ Chess.com tidak menyediakan database pembukaan untuk aplikasi lain. Statistik di
 setiap kali langkah berganti (jeda 0,35 dtk agar tidak membanjiri server), dan posisi yang sudah
 pernah dimuat tampil seketika dari cache.
 
-### Variasi penjelasan bisa diklik
+### Tampilan (v5.3)
 
-Di setiap daftar variasi hasil penjelasan (Jelaskan langkah terbaik, Bandingkan, Kenapa bukan
-langkah ini, jawaban petunjuk/latihan, hasil drill, pelajaran) setiap langkah bisa diklik: papan
-langsung menampilkan posisi setelah langkah itu, lalu ◀ ▶ atau tombol panah ← → melanjutkan
-variasi. Di Analisis/Review variasi masuk sebagai cabang di tabel langkah; di Belajar, Drill dan
+Semua halaman muat dalam satu layar mulai **1280 × 720** tanpa menggulir halaman; daftar yang
+panjang hanya menggulir di dalam kartunya sendiri. Di bawah 1180 px lebar, navigasi kiri menjadi
+ikon saja. **Tema gelap / terang** dipilih di bagian atas navigasi kiri atau di Pengaturan →
+Permainan & tampilan. Judul memakai Poppins, teks isi Inter.
+
+Tata letak tab Main dan Analisis: papan di tengah, panel kanan berzona —
+daftar langkah (tinggi tetap, di Main 10 baris; lebih dari itu digulir di dalam tabel), lalu satu
+kartu bertab (**Pelatih / Posisi / Engine / Alat** di Analisis, **Pelatih / Petunjuk** di Main), dan
+tombol aksi selalu di dasar panel. Komentar posisi tampil per bagian (Posisi, Ancaman, Peluang,
+Plus/minus, Strategi) lewat chip — bukan ditumpuk ke bawah.
+
+### Variasi penjelasan: kartu langkah
+
+Penjelasan variasi (Jelaskan langkah terbaik, Bandingkan, Kenapa bukan langkah ini, jawaban
+petunjuk/latihan) tampil sebagai **kartu langkah**: satu langkah sekaligus — siapa yang melangkah,
+langkahnya, dan alasannya — dengan penanda posisi dan tombol ⏮ ◀ ▶ ⏭. Papan bergerak bersama
+kartu. Setelah penjelasan muncul, menekan ▶ / → di papan langsung masuk ke variasinya. Begitu
+kembali ke jalur utama (Esc atau tombol hijau) atau pindah ke langkah lain, penjelasan ditutup
+supaya fokus kembali ke partai. Setiap penanda posisi juga bisa diklik: Di Analisis/Review variasi masuk sebagai cabang di tabel langkah; di Belajar, Drill dan
 Main papan masuk mode pratinjau (✕ Tutup atau Esc untuk kembali; partai tidak berubah).
 Selama di variasi, tombol hijau **↩ Kembali ke jalur utama (Esc)** selalu tampil di atas tombol
 navigasi bawah: papan kembali ke posisi sebelum masuk variasi.
@@ -88,9 +103,12 @@ navigasi bawah: papan kembali ke posisi sebelum masuk variasi.
 ### Ekspor review ke PDF / Word
 
 Ekspor juga bisa langsung dari **Arsip** (tombol 📄 di partai yang sudah direview).
-Di panel Review pilih dulu **Analisis langkah: Saya / Lawan / Keduanya** (mengatur momen penting di
-aplikasi dan isi dokumen), lalu **📄 Ekspor PDF** atau **📝 Ekspor Word**. Halaman pertama berisi
-"Yang harus diperhatikan" dan **daftar isi**: di PDF lengkap dengan nomor halaman, bisa diklik, dan
+Di panel Review pilih dulu **Fokus: langkahku / Langkah lawan / Keduanya** (mengatur momen penting di
+aplikasi dan isi dokumen), lalu **📄 Ekspor PDF** atau **📝 Ekspor Word**. Halaman pertama berupa
+sampul (nama pemain, hasil, pembukaan, akurasi, posisi akhir), halaman berikutnya **kata pengantar**
+(cara membaca dokumen), lalu **daftar isi**. Setiap bab besar dimulai di halaman baru; di akhir ada
+**Ucapan terima kasih** dan **Tentang Chess Coach** (versi, lisensi, repositori, QRIS dukungan dalam
+bingkai). Bab 1 dibuka dengan "Yang harus diperhatikan". Daftar isi: di PDF lengkap dengan nomor halaman, bisa diklik, dan
 muncul juga di panel Bookmark; di Word berupa tautan (Ctrl + klik) dan semua judul tampil di
 Navigation Pane. Notasi langkah, angka materi, dan kata kunci ancaman/keuntungan ditebalkan dan
 diberi warna. Dokumen berwarna berisi kartu ringkasan

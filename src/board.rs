@@ -544,6 +544,15 @@ pub fn board_side(ui: &egui::Ui, reserve_w: f32, reserve_h: f32, max: f32) -> f3
         .max(240.0)
 }
 
+/// Pusatkan papan di area tengah: menambah jarak atas, mengembalikan jarak kiri.
+/// `extra_w` = lebar tambahan di kiri papan (bar evaluasi), `extra_h` = tinggi baris pemain dll.
+pub fn center_pad(ui: &mut egui::Ui, side: f32, extra_w: f32, extra_h: f32) -> f32 {
+    let a = ui.available_size();
+    let top = ((a.y - side - extra_h) / 2.0).clamp(0.0, 60.0);
+    ui.add_space(top);
+    ((a.x - side - extra_w) / 2.0).max(0.0)
+}
+
 /// Bar evaluasi vertikal (peluang menang Putih 0..100).
 pub fn eval_bar(ui: &mut egui::Ui, white_pct: f64, height: f32, flipped: bool, label: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(22.0, height), Sense::hover());

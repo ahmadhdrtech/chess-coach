@@ -1,0 +1,105 @@
+name: Build Windows
+
+# Membuat chess-coach.exe, installer NSIS, dan versi portable (zip) untuk Windows 64-bit.
+# - Setiap push ke main / pull request: hasil build tersedia sebagai artifact.
+# - Push tag v* (mis. v5.2.0): hasil build otomatis diterbitkan di halaman Releases.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Versi aplikasi
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          "APP_VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Unduh Stockfish (rilis resmi terbaru)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = gh api repos/official-stockfish/Stockfish/releases/latest | ConvertFrom-Json
+          # Utamakan build "universal" (jalan di semua CPU x64); kalau tidak ada, AVX2.
+          $asset = $rel.assets | Where-Object { $_.name -like 'stockfish-windows-x86-64-universal*.zip' } | Select-Object -First 1
+          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -eq 'stockfish-windows-x86-64-avx2.zip' } | Select-Object -First 1 }
+          if (-not $asset) { throw "Aset Stockfish untuk Windows tidak ditemukan di rilis $($rel.tag_name)" }
+          Write-Host "Stockfish $($rel.tag_name): $($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile sf.zip
+          Expand-Archive sf.zip -DestinationPath sf
+          New-Item -ItemType Directory -Force engines/stockfish | Out-Null
+          $exe = Get-ChildItem sf -Recurse -Filter 'stockfish*.exe' | Select-Object -First 1
+          Copy-Item $exe.FullName engines/stockfish/
+          Get-ChildItem sf -Recurse -Include Copying.txt, AUTHORS | Select-Object -First 2 | ForEach-Object { Copy-Item $_.FullName engines/stockfish/ }
+          @"
+          Stockfish $($rel.tag_name) - engine catur open source berlisensi GNU GPL v3 (lihat Copying.txt).
+          Situs: https://stockfishchess.org
+          Kode sumber versi ini: https://github.com/official-stockfish/Stockfish/tree/$($rel.tag_name)
+          "@ | Out-File -Encoding utf8 engines/stockfish/README.txt
+          "SF_TAG=$($rel.tag_name)" >> $env:GITHUB_ENV
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Tes
+        run: cargo test --release --locked
+
+      - name: Installer (NSIS)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          Copy-Item target/release/chess-coach.exe installer/
+          Copy-Item LICENSE installer/LICENSE.txt
+          Copy-Item THIRD-PARTY-NOTICES.md installer/THIRD-PARTY-NOTICES.txt
+          Copy-Item -Recurse engines installer/engines
+          Remove-Item installer/engines/README.md -ErrorAction SilentlyContinue
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DVERSION=$env:APP_VERSION" installer/chess-coach.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis gagal" }
+
+      - name: Paket
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/ChessCoach | Out-Null
+          Copy-Item target/release/chess-coach.exe, LICENSE, THIRD-PARTY-NOTICES.md, PRIVACY.md, DISCLAIMER.md dist/ChessCoach/
+          Copy-Item -Recurse installer/engines dist/ChessCoach/engines
+          Compress-Archive -Path dist/ChessCoach/* -DestinationPath "dist/ChessCoach-$env:APP_VERSION-portable-win64.zip"
+          Move-Item "installer/ChessCoach-Setup-$env:APP_VERSION.exe" dist/
+          Get-ChildItem dist -File | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChessCoach-${{ env.APP_VERSION }}-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+
+      - name: Terbitkan rilis
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Chess Coach ${{ env.APP_VERSION }}
+          files: |
+            dist/*.exe
+            dist/*.zip
+          body: |
+            **Unduh:** `ChessCoach-Setup-${{ env.APP_VERSION }}.exe` (installer, disarankan) atau versi portable `.zip` (ekstrak lalu jalankan `chess-coach.exe`).
+
+            Termasuk Stockfish ${{ env.SF_TAG }} (GPL-3.0). Windows 10/11 64-bit. Lihat [spesifikasi & kebutuhan sistem](https://github.com/ahmadhdrtech/chess-coach/blob/main/docs/SPESIFIKASI.md).
+
+            Windows SmartScreen mungkin menampilkan peringatan karena installer belum ditandatangani: klik **More info → Run anyway**.

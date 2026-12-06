@@ -1,0 +1,17 @@
+[Event "Latihan"]
+[Site "lichess.org"]
+[Date "2026.11.20"]
+[White "geen"]
+[Black "lawan"]
+[Result "0-1"]
+
+1. e4 { [%clk 0:05:00] } e5 { [%clk 0:05:00] } 2. Nf3 { [%clk 0:04:57] } Nc6 { [%clk 0:04:58] } 3. Bc4 { [%clk 0:04:55] } Nd4 { [%clk 0:04:55] } 4. Nxe5 { [%clk 0:04:50] } Qg5 { [%clk 0:04:50] } 5. Nxf7 { [%clk 0:04:40] } Qxg2 { [%clk 0:04:45] } 6. Rf1 { [%clk 0:04:35] } Qxe4+ { [%clk 0:04:40] } 7. Be2 { [%clk 0:04:30] } Nf3# { [%clk 0:04:38] } 0-1
+
+[Event "Latihan 2"]
+[Site "lichess.org"]
+[Date "2026.11.21"]
+[White "lawan2"]
+[Black "geen"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6 5. Nxe5 Bxd1 6. Bxf7+ Ke7 7. Nd5# 1-0

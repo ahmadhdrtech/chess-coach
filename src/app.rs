@@ -1,0 +1,1496 @@
+//! Kerangka aplikasi: pengaturan, layanan engine (thread terpisah), job review paralel,
+//! arsip partai, dan navigasi samping ala chess.com.
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::thread;
+
+use eframe::egui::{self, Color32, RichText};
+use serde::{Deserialize, Serialize};
+use shakmaty::{Chess, Color, Position};
+
+use crate::analysis::{self, AnalysisSettings, GameAnalysis, GameInput, MoveClass, Thresholds};
+use crate::commentary::Commentary;
+use crate::db::{ArchiveInput, Db};
+use crate::engine::{autodetect_engine, Engine, Limit, PvLine};
+use crate::theme;
+
+// ---------------------------------------------------------------------------
+// Pengaturan
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub engine_path: String,
+    /// Daftar engine UCI yang dikenal (nama, path). `engine_path` = engine yang aktif.
+    pub engines: Vec<EngineEntry>,
+    pub threads: u32,
+    pub hash_mb: u32,
+    pub analysis_depth: u32,
+    pub live_depth: u32,
+    pub thresholds: Thresholds,
+    pub usernames: String,
+    pub play_level: u32,
+    pub play_movetime_ms: u64,
+    pub dark_mode: bool,
+    pub profiles: Vec<Profile>,
+    pub active_profile: usize,
+    /// Promosi otomatis ke Ratu (jika mati: muncul pilihan buah)
+    pub auto_queen: bool,
+    pub allow_takeback: bool,
+    /// Kontrol waktu latihan: menit (0 = tanpa jam) + increment detik
+    pub tc_minutes: f64,
+    pub tc_increment: u32,
+    pub premove: bool,
+    /// Engine melangkah cepat (batas ms) walau partai memakai jam
+    pub engine_fast: bool,
+    pub free_multipv: u32,
+    pub free_depth: u32,
+    pub show_badges: bool,
+    /// 0 = Cepat, 1 = Standar, 2 = Mendalam
+    pub review_speed: u8,
+    /// Jumlah engine paralel untuk review
+    pub review_workers: u32,
+    /// Fokus momen penting & dokumen review: 0 = saya, 1 = lawan, 2 = keduanya
+    pub review_focus: u8,
+    /// Dokumen ekspor menyertakan diagram setiap langkah
+    pub export_every_move: bool,
+    /// Token Lichess (opsional) untuk Opening Explorer master
+    pub lichess_token: String,
+    /// Database explorer di tab Jelajah: "masters", "lichess", "player", "local"
+    pub explorer_db: String,
+    /// Kecepatan partai (db Lichess & pemain), dipisah koma
+    pub explorer_speeds: String,
+    /// Rentang rating (db Lichess), dipisah koma
+    pub explorer_ratings: String,
+    /// Nama pengguna Lichess untuk database pemain
+    pub explorer_player: String,
+    /// Warna pemain untuk database pemain: "white"/"black"
+    pub explorer_color: String,
+    /// Partai saya: 0 = semua, 1 = saat saya Putih, 2 = saat saya Hitam
+    pub explorer_side: u8,
+    /// Muat statistik otomatis setiap kali posisi berubah
+    pub explorer_auto: bool,
+    /// Jumlah langkah yang dijelaskan (5–20 ply)
+    pub explain_plies: u32,
+    /// Target harian (menu Progres)
+    pub daily_drills: u32,
+    pub daily_games: u32,
+    pub daily_lessons: u32,
+    /// 0 = hijau (seperti chess.com), 1 = coklat
+    pub board_theme: u8,
+}
+
+/// Engine UCI yang terdaftar.
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct EngineEntry {
+    pub name: String,
+    pub path: String,
+}
+
+/// Profil pengguna — setiap profil punya database statistik sendiri.
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Profile {
+    pub name: String,
+    /// Username Lichess/Chess.com (pisahkan koma) untuk deteksi warna saat impor PGN
+    pub chess_names: String,
+    pub db_file: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            engine_path: autodetect_engine().unwrap_or_default(),
+            engines: Vec::new(),
+            threads: (thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(2) as u32
+                / 2)
+            .max(1),
+            hash_mb: 128,
+            analysis_depth: 14,
+            live_depth: 14,
+            thresholds: Thresholds::default(),
+            usernames: String::new(),
+            play_level: 5,
+            play_movetime_ms: 600,
+            dark_mode: true,
+            profiles: Vec::new(),
+            active_profile: 0,
+            auto_queen: false,
+            allow_takeback: true,
+            tc_minutes: 10.0,
+            tc_increment: 0,
+            premove: true,
+            engine_fast: true,
+            free_multipv: 5,
+            free_depth: 0,
+            show_badges: true,
+            review_speed: 1,
+            review_focus: 0,
+            export_every_move: true,
+            review_workers: (thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(2) as u32)
+                .saturating_sub(1)
+                .clamp(1, 8),
+            lichess_token: String::new(),
+            explorer_db: "masters".into(),
+            explorer_speeds: "blitz,rapid,classical".into(),
+            explorer_ratings: "1600,1800,2000,2200,2500".into(),
+            explorer_player: String::new(),
+            explorer_color: "white".into(),
+            explorer_side: 0,
+            explorer_auto: true,
+            explain_plies: 10,
+            daily_drills: 10,
+            daily_games: 1,
+            daily_lessons: 1,
+            board_theme: 0,
+        }
+    }
+}
+
+pub fn data_dir() -> PathBuf {
+    let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
+    let d = base.join("ChessCoach");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+impl Settings {
+    pub fn load() -> Settings {
+        let p = data_dir().join("settings.json");
+        let mut s: Settings = std::fs::read_to_string(&p)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        s.thresholds.migrate();
+        if s.engine_path.is_empty() || !std::path::Path::new(&s.engine_path).exists() {
+            if let Some(p) = autodetect_engine() {
+                s.engine_path = p;
+            }
+        }
+        // Engine aktif selalu tercatat di daftar
+        if !s.engine_path.is_empty() && !s.engines.iter().any(|e| e.path == s.engine_path) {
+            let name = std::path::Path::new(&s.engine_path)
+                .file_stem()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            s.engines.insert(
+                0,
+                EngineEntry {
+                    name,
+                    path: s.engine_path.clone(),
+                },
+            );
+        }
+        s.engines
+            .retain(|e| std::path::Path::new(&e.path).exists() || e.path == s.engine_path);
+        // Migrasi: versi lama hanya punya satu database (coach.db) dan satu daftar nama.
+        if s.profiles.is_empty() {
+            s.profiles.push(Profile {
+                name: "Utama".into(),
+                chess_names: s.usernames.clone(),
+                db_file: "coach.db".into(),
+            });
+        }
+        if s.active_profile >= s.profiles.len() {
+            s.active_profile = 0;
+        }
+        s
+    }
+
+    pub fn profile(&self) -> &Profile {
+        &self.profiles[self.active_profile.min(self.profiles.len() - 1)]
+    }
+
+    pub fn profile_mut(&mut self) -> &mut Profile {
+        let i = self.active_profile.min(self.profiles.len() - 1);
+        &mut self.profiles[i]
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        data_dir().join(&self.profile().db_file)
+    }
+
+    /// Tambah profil baru dengan file database unik. Mengembalikan indeksnya.
+    pub fn add_profile(&mut self, name: &str) -> usize {
+        let slug: String = name
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let mut n = 1;
+        let mut file = format!("coach_{}.db", slug);
+        while self.profiles.iter().any(|p| p.db_file == file) || data_dir().join(&file).exists() {
+            n += 1;
+            file = format!("coach_{}_{}.db", slug, n);
+        }
+        self.profiles.push(Profile {
+            name: name.trim().to_string(),
+            chess_names: String::new(),
+            db_file: file,
+        });
+        self.profiles.len() - 1
+    }
+    pub fn save(&self) {
+        let p = data_dir().join("settings.json");
+        if let Ok(t) = serde_json::to_string_pretty(self) {
+            let _ = std::fs::write(p, t);
+        }
+    }
+    /// Pengaturan analisis sesuai preset kecepatan review.
+    pub fn analysis_settings(&self) -> AnalysisSettings {
+        let (depth, ms) = match self.review_speed {
+            0 => (12, 250),
+            2 => (20, 3000),
+            _ => (16, 800),
+        };
+        AnalysisSettings {
+            depth,
+            movetime_ms: ms,
+            thresholds: self.thresholds,
+        }
+    }
+
+    pub fn usernames(&self) -> Vec<String> {
+        self.profile()
+            .chess_names
+            .split(',')
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Layanan engine interaktif (main, analisis bebas, komentar, drill, penjelasan)
+// ---------------------------------------------------------------------------
+
+pub enum EngReq {
+    Configure {
+        path: String,
+        threads: u32,
+        hash: u32,
+    },
+    NewGame,
+    Analyse {
+        id: u64,
+        fen: String,
+        moves: Vec<String>,
+        depth: u32,
+        multipv: u32,
+        turn: Color,
+    },
+    BestMove {
+        id: u64,
+        fen: String,
+        moves: Vec<String>,
+        limit: Limit,
+        skill: u32,
+        turn: Color,
+    },
+    /// Analisis terus-menerus (papan analisis); hasil sementara dikirim berkala.
+    Stream {
+        id: u64,
+        fen: String,
+        multipv: u32,
+        max_depth: u32,
+        turn: Color,
+    },
+    StopStream,
+    /// Variasi terbaik untuk setiap kandidat langkah (searchmoves) — untuk "Bandingkan/Jelaskan"
+    Explain {
+        id: u64,
+        fen: String,
+        candidates: Vec<String>,
+        depth: u32,
+        turn: Color,
+    },
+}
+
+pub enum EngResp {
+    Ready(String),
+    Error(String),
+    Analysis {
+        id: u64,
+        lines: Vec<PvLine>,
+    },
+    BestMove {
+        id: u64,
+        uci: Option<String>,
+    },
+    Stream {
+        id: u64,
+        lines: Vec<PvLine>,
+        depth: u32,
+        done: bool,
+    },
+    Explain {
+        id: u64,
+        lines: Vec<PvLine>,
+    },
+}
+
+pub struct EngineService {
+    tx: Sender<EngReq>,
+    pub rx: Receiver<EngResp>,
+    next_id: u64,
+}
+
+impl EngineService {
+    pub fn start(ctx: egui::Context, settings: &Settings) -> EngineService {
+        let (tx, rx_req) = mpsc::channel::<EngReq>();
+        let (tx_resp, rx) = mpsc::channel::<EngResp>();
+        thread::spawn(move || engine_thread(rx_req, tx_resp, ctx));
+        let svc = EngineService { tx, rx, next_id: 1 };
+        svc.send(EngReq::Configure {
+            path: settings.engine_path.clone(),
+            threads: settings.threads,
+            hash: settings.hash_mb,
+        });
+        svc
+    }
+    pub fn send(&self, r: EngReq) {
+        let _ = self.tx.send(r);
+    }
+    pub fn next_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+    pub fn analyse(&mut self, fen: &str, depth: u32, multipv: u32, turn: Color) -> u64 {
+        let id = self.next_id();
+        self.send(EngReq::Analyse {
+            id,
+            fen: fen.to_string(),
+            moves: vec![],
+            depth,
+            multipv,
+            turn,
+        });
+        id
+    }
+    pub fn explain(&mut self, fen: &str, candidates: Vec<String>, depth: u32, turn: Color) -> u64 {
+        let id = self.next_id();
+        self.send(EngReq::Explain {
+            id,
+            fen: fen.to_string(),
+            candidates,
+            depth,
+            turn,
+        });
+        id
+    }
+}
+
+fn engine_thread(rx: Receiver<EngReq>, tx: Sender<EngResp>, ctx: egui::Context) {
+    let mut engine: Option<Engine> = None;
+    let mut skill: u32 = 20;
+    let mut queue: VecDeque<EngReq> = VecDeque::new();
+    loop {
+        let req = match queue.pop_front() {
+            Some(r) => r,
+            None => match rx.recv() {
+                Ok(r) => r,
+                Err(_) => return,
+            },
+        };
+        // Tarik permintaan yang menumpuk; analisis lama dibuang bila ada yang lebih baru.
+        while let Ok(r) = rx.try_recv() {
+            queue.push_back(r);
+        }
+        if let EngReq::Analyse { .. } = req {
+            if queue.iter().any(|r| matches!(r, EngReq::Analyse { .. })) {
+                continue;
+            }
+        }
+        let resp = match req {
+            EngReq::Configure {
+                path,
+                threads,
+                hash,
+            } => {
+                engine = None;
+                match Engine::start(&path) {
+                    Ok(mut e) => {
+                        let _ = e.set_option("Threads", &threads.to_string());
+                        let _ = e.set_option("Hash", &hash.to_string());
+                        skill = 20;
+                        let _ = e.ready();
+                        let name = e.name.clone();
+                        engine = Some(e);
+                        EngResp::Ready(name)
+                    }
+                    Err(err) => EngResp::Error(err),
+                }
+            }
+            EngReq::NewGame => {
+                if let Some(e) = engine.as_mut() {
+                    let _ = e.new_game();
+                }
+                continue;
+            }
+            EngReq::Analyse {
+                id,
+                fen,
+                moves,
+                depth,
+                multipv,
+                turn,
+            } => match engine.as_mut() {
+                Some(e) => {
+                    if skill != 20 {
+                        let _ = e.set_option("Skill Level", "20");
+                        skill = 20;
+                    }
+                    let fen_full = if moves.is_empty() {
+                        fen
+                    } else {
+                        format!("{} moves {}", fen, moves.join(" "))
+                    };
+                    // Analisis bisa disela permintaan lain (mis. langkah engine saat jam berjalan)
+                    match interruptible_analyse(e, &rx, &mut queue, &fen_full, multipv, depth, turn)
+                    {
+                        Ok(Some(lines)) => EngResp::Analysis { id, lines },
+                        Ok(None) => continue,
+                        Err(err) => EngResp::Error(err),
+                    }
+                }
+                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+            },
+            EngReq::StopStream => continue,
+            EngReq::Explain {
+                id,
+                fen,
+                candidates,
+                depth,
+                turn,
+            } => match engine.as_mut() {
+                Some(e) => {
+                    if skill != 20 {
+                        let _ = e.set_option("Skill Level", "20");
+                        skill = 20;
+                    }
+                    let mut lines = Vec::new();
+                    let mut err = None;
+                    for c in &candidates {
+                        match e.analyse_searchmoves(&fen, std::slice::from_ref(c), depth, turn) {
+                            Ok(l) => lines.push(l),
+                            Err(x) => {
+                                err = Some(x);
+                                break;
+                            }
+                        }
+                    }
+                    match err {
+                        Some(x) => EngResp::Error(x),
+                        None => EngResp::Explain { id, lines },
+                    }
+                }
+                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+            },
+            EngReq::Stream {
+                id,
+                fen,
+                multipv,
+                max_depth,
+                turn,
+            } => match engine.as_mut() {
+                Some(e) => {
+                    if skill != 20 {
+                        let _ = e.set_option("Skill Level", "20");
+                        skill = 20;
+                    }
+                    match stream_search(
+                        e, &rx, &tx, &ctx, &mut queue, id, &fen, multipv, max_depth, turn,
+                    ) {
+                        Ok(()) => continue,
+                        Err(err) => EngResp::Error(err),
+                    }
+                }
+                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+            },
+            EngReq::BestMove {
+                id,
+                fen,
+                moves,
+                limit,
+                skill: s,
+                turn,
+            } => match engine.as_mut() {
+                Some(e) => {
+                    if s != skill {
+                        let _ = e.set_option("Skill Level", &s.to_string());
+                        skill = s;
+                    }
+                    match e.analyse(&fen, &moves, limit, 1, turn) {
+                        Ok((lines, bm)) => EngResp::BestMove {
+                            id,
+                            uci: bm.or_else(|| lines.first().and_then(|l| l.pv.first().cloned())),
+                        },
+                        Err(err) => EngResp::Error(err),
+                    }
+                }
+                None => EngResp::Error("Engine belum siap. Periksa path di Pengaturan.".into()),
+            },
+        };
+        if tx.send(resp).is_err() {
+            return;
+        }
+        ctx.request_repaint();
+    }
+}
+
+/// Analisis sampai kedalaman tertentu, tetapi berhenti (None) bila ada permintaan baru.
+fn interruptible_analyse(
+    e: &mut Engine,
+    rx: &Receiver<EngReq>,
+    queue: &mut VecDeque<EngReq>,
+    fen: &str,
+    multipv: u32,
+    depth: u32,
+    turn: Color,
+) -> Result<Option<Vec<PvLine>>, String> {
+    use std::time::Duration;
+    e.start_search_pos(fen, multipv, depth)?;
+    let mut lines: Vec<Option<PvLine>> = vec![None; multipv.max(1) as usize];
+    loop {
+        while let Ok(r) = rx.try_recv() {
+            queue.push_back(r);
+        }
+        if queue.iter().any(|r| !matches!(r, EngReq::NewGame)) {
+            e.stop_search()?;
+            return Ok(None);
+        }
+        match e.poll_line(Duration::from_millis(30))? {
+            Some(l) if l.starts_with("bestmove") => {
+                return Ok(Some(lines.into_iter().flatten().collect()));
+            }
+            Some(l) if l.starts_with("info") => {
+                if let Some(pv) = crate::engine::parse_info(&l, turn) {
+                    let i = (pv.multipv.max(1) - 1) as usize;
+                    if i < lines.len() {
+                        lines[i] = Some(pv);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Jalankan pencarian streaming; berhenti bila selesai atau ada permintaan baru.
+#[allow(clippy::too_many_arguments)]
+fn stream_search(
+    e: &mut Engine,
+    rx: &Receiver<EngReq>,
+    tx: &Sender<EngResp>,
+    ctx: &egui::Context,
+    queue: &mut VecDeque<EngReq>,
+    id: u64,
+    fen: &str,
+    multipv: u32,
+    max_depth: u32,
+    turn: Color,
+) -> Result<(), String> {
+    use std::time::{Duration, Instant};
+    e.start_search(fen, multipv, max_depth)?;
+    let mut lines: Vec<Option<PvLine>> = vec![None; multipv.max(1) as usize];
+    let mut depth = 0u32;
+    let mut changed = false;
+    let mut last_emit = Instant::now();
+    let collect =
+        |lines: &[Option<PvLine>]| -> Vec<PvLine> { lines.iter().flatten().cloned().collect() };
+    loop {
+        while let Ok(r) = rx.try_recv() {
+            queue.push_back(r);
+        }
+        if !queue.is_empty() {
+            e.stop_search()?;
+            return Ok(());
+        }
+        match e.poll_line(Duration::from_millis(40))? {
+            Some(l) if l.starts_with("bestmove") => {
+                let _ = tx.send(EngResp::Stream {
+                    id,
+                    lines: collect(&lines),
+                    depth,
+                    done: true,
+                });
+                ctx.request_repaint();
+                return Ok(());
+            }
+            Some(l) if l.starts_with("info") => {
+                if let Some(pv) = crate::engine::parse_info(&l, turn) {
+                    let idx = (pv.multipv.max(1) - 1) as usize;
+                    if idx < lines.len() {
+                        // Satu kedalaman penuh selesai saat multipv 1 diperbarui ke depth baru
+                        if idx == 0 {
+                            depth = depth.max(pv.depth);
+                        }
+                        lines[idx] = Some(pv);
+                        changed = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+        if changed && last_emit.elapsed() > Duration::from_millis(250) {
+            let _ = tx.send(EngResp::Stream {
+                id,
+                lines: collect(&lines),
+                depth,
+                done: false,
+            });
+            ctx.request_repaint();
+            changed = false;
+            last_emit = Instant::now();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Job review (paralel, engine terpisah dari layanan interaktif)
+// ---------------------------------------------------------------------------
+
+pub enum JobMsg {
+    Progress {
+        game: usize,
+        games: usize,
+        done: usize,
+        total: usize,
+    },
+    Done(i64, Box<GameAnalysis>),
+    Error(String),
+    Finished,
+}
+
+pub struct Job {
+    pub rx: Receiver<JobMsg>,
+    pub cancel: Arc<AtomicBool>,
+    pub progress: (usize, usize, usize, usize),
+    pub game_ids: Vec<i64>,
+}
+
+pub fn start_job(
+    ctx: egui::Context,
+    settings: &Settings,
+    games: Vec<(i64, GameInput, Option<Color>)>,
+) -> Job {
+    let (tx, rx) = mpsc::channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c2 = cancel.clone();
+    let path = settings.engine_path.clone();
+    let workers = settings.review_workers.max(1) as usize;
+    let hash = settings.hash_mb;
+    let a_settings = settings.analysis_settings();
+    let game_ids = games.iter().map(|g| g.0).collect();
+    thread::spawn(move || {
+        let n_games = games.len();
+        for (gi, (id, g, color)) in games.into_iter().enumerate() {
+            if c2.load(Ordering::Relaxed) {
+                break;
+            }
+            let txp = tx.clone();
+            let ctxp = ctx.clone();
+            let c3 = c2.clone();
+            let progress = move |d: usize, t: usize| {
+                let _ = txp.send(JobMsg::Progress {
+                    game: gi + 1,
+                    games: n_games,
+                    done: d,
+                    total: t,
+                });
+                ctxp.request_repaint();
+                !c3.load(Ordering::Relaxed)
+            };
+            match analysis::analyse_game_parallel(
+                &path,
+                workers,
+                hash,
+                &g,
+                color,
+                &a_settings,
+                &progress,
+            ) {
+                Ok(a) => {
+                    let _ = tx.send(JobMsg::Done(id, Box::new(a)));
+                }
+                Err(e) => {
+                    let _ = tx.send(JobMsg::Error(format!("Partai {}: {}", gi + 1, e)));
+                }
+            }
+            ctx.request_repaint();
+        }
+        let _ = tx.send(JobMsg::Finished);
+        ctx.request_repaint();
+    });
+    Job {
+        rx,
+        cancel,
+        progress: (0, 0, 0, 0),
+        game_ids,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// App
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tab {
+    Play,
+    Analysis,
+    Learn,
+    Progress,
+    Archive,
+    Stats,
+    Settings,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LiveTarget {
+    Play,
+    DrillCheck,
+    LearnCheck,
+}
+
+pub struct App {
+    pub settings: Settings,
+    pub db: Option<Db>,
+    pub db_error: String,
+    pub tab: Tab,
+    pub engine: EngineService,
+    pub engine_name: String,
+    pub engine_error: String,
+    pub job: Option<Job>,
+    pub job_log: Vec<String>,
+    pub play: crate::ui_play::PlayState,
+    pub board: crate::ui_board::BoardState,
+    pub stats: crate::ui_stats::StatsState,
+    pub drill: crate::ui_drill::DrillState,
+    pub learn: crate::ui_learn::LearnState,
+    pub archive: crate::ui_archive::ArchiveState,
+    pub progress: crate::ui_progress::ProgressState,
+    pub new_profile_name: String,
+    pub show_profile_dialog: bool,
+    /// Jendela "Dukung developer" (QRIS)
+    pub show_support: bool,
+    support_tex: Option<egui::TextureHandle>,
+    pub last_tab: Tab,
+    pub ctx: egui::Context,
+    /// Respon engine yang ditujukan ke bagian tertentu dicocokkan lewat id permintaan.
+    pub pending_live: Vec<(u64, LiveTarget)>,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> App {
+        let settings = Settings::load();
+        theme::apply(&cc.egui_ctx, &settings);
+        let (db, db_error) = match Db::open(&settings.db_path()) {
+            Ok(d) => (Some(d), String::new()),
+            Err(e) => (None, e),
+        };
+        let engine = EngineService::start(cc.egui_ctx.clone(), &settings);
+        // Muat database pembukaan di latar belakang agar start cepat
+        thread::spawn(|| {
+            let _ = crate::openings::book();
+            let _ = crate::content::content();
+        });
+        App {
+            play: crate::ui_play::PlayState::new(&settings),
+            board: Default::default(),
+            stats: Default::default(),
+            drill: Default::default(),
+            learn: Default::default(),
+            archive: Default::default(),
+            progress: Default::default(),
+            settings,
+            db,
+            db_error,
+            tab: Tab::Play,
+            engine,
+            engine_name: String::new(),
+            engine_error: String::new(),
+            job: None,
+            job_log: Vec::new(),
+            new_profile_name: String::new(),
+            show_profile_dialog: false,
+            show_support: false,
+            support_tex: None,
+            last_tab: Tab::Play,
+            ctx: cc.egui_ctx.clone(),
+            pending_live: Vec::new(),
+        }
+    }
+
+    /// Ganti profil aktif: buka database profil itu dan muat ulang statistik/drill/arsip.
+    pub fn switch_profile(&mut self, i: usize) {
+        if i >= self.settings.profiles.len() {
+            return;
+        }
+        self.settings.active_profile = i;
+        self.settings.save();
+        match Db::open(&self.settings.db_path()) {
+            Ok(d) => {
+                self.db = Some(d);
+                self.db_error.clear();
+            }
+            Err(e) => {
+                self.db = None;
+                self.db_error = e;
+            }
+        }
+        self.stats = Default::default();
+        self.drill = Default::default();
+        self.archive = Default::default();
+        self.progress = Default::default();
+        self.learn.done_loaded = false;
+        self.board.game = None;
+        self.job_log.clear();
+    }
+
+    pub fn restart_engine(&mut self) {
+        self.engine_name.clear();
+        self.engine_error.clear();
+        self.engine.send(EngReq::Configure {
+            path: self.settings.engine_path.clone(),
+            threads: self.settings.threads,
+            hash: self.settings.hash_mb,
+        });
+    }
+
+    /// Minta analisis langsung untuk sebuah posisi; hasil dikirim ke `target`.
+    pub fn request_live(
+        &mut self,
+        pos: &Chess,
+        target: LiveTarget,
+        depth: u32,
+        multipv: u32,
+    ) -> u64 {
+        self.pending_live.retain(|(_, t)| *t != target);
+        let id = self
+            .engine
+            .analyse(&crate::features::fen_of(pos), depth, multipv, pos.turn());
+        self.pending_live.push((id, target));
+        id
+    }
+
+    /// Mulai sesi petunjuk bertahap: kirim permintaan engine yang dibutuhkan sesi.
+    pub fn coach_start(
+        engine: &mut EngineService,
+        s: &mut crate::coach::CoachSession,
+        pos: &Chess,
+        best: Option<Vec<String>>,
+        plies: usize,
+        depth: u32,
+    ) {
+        for (fen, turn, is_best) in s.start(pos, best, plies) {
+            let id = engine.explain(&fen, vec!["*".into()], depth, turn);
+            s.set_req(is_best, id);
+        }
+    }
+
+    /// Minta balasan lawan untuk langkah salah `m` di `pos` (untuk penjelasan "kenapa salah").
+    pub fn coach_wrong(
+        engine: &mut EngineService,
+        s: &mut crate::coach::CoachSession,
+        pos: &Chess,
+        m: &shakmaty::Move,
+        depth: u32,
+    ) {
+        let mut after = pos.clone();
+        after.play_unchecked(m);
+        s.wrong = None;
+        s.attempts += 1;
+        s.wrong_fen = crate::features::fen_of(&after);
+        if after.is_game_over() {
+            s.wrong = Some(crate::coach::why_wrong(pos, m, &[]));
+            return;
+        }
+        let id = engine.explain(
+            &crate::features::fen_of(&after),
+            vec!["*".into()],
+            depth,
+            after.turn(),
+        );
+        s.wrong_req = Some((id, pos.clone(), m.clone()));
+    }
+
+    fn poll_engine(&mut self) {
+        while let Ok(resp) = self.engine.rx.try_recv() {
+            match resp {
+                EngResp::Ready(name) => {
+                    // Daftar engine: pakai nama dari engine (mis. "Stockfish 16") bila masih nama file
+                    let path = self.settings.engine_path.clone();
+                    let stem = std::path::Path::new(&path)
+                        .file_stem()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    if let Some(e) = self
+                        .settings
+                        .engines
+                        .iter_mut()
+                        .find(|e| e.path == path && (e.name == stem || e.name.is_empty()))
+                    {
+                        if !name.is_empty() && e.name != name {
+                            e.name = name.clone();
+                            self.settings.save();
+                        }
+                    }
+                    self.engine_name = name;
+                    self.engine_error.clear();
+                }
+                EngResp::Error(e) => {
+                    self.engine_error = e;
+                    self.play.on_engine_error();
+                    self.board.on_engine_error();
+                }
+                EngResp::BestMove { id, uci } => self.play.on_best_move(id, uci),
+                EngResp::Stream {
+                    id,
+                    lines,
+                    depth,
+                    done,
+                } => self.board.on_stream(id, lines, depth, done),
+                EngResp::Explain { id, lines } => {
+                    self.board.on_explain(id, &lines);
+                    self.learn.on_explain(id, &lines);
+                    if self.drill.coach.on_explain(id, &lines) {
+                        let thr = self.settings.thresholds.inaccuracy;
+                        if let Some((mid, ok)) = self.drill.after_coach(thr) {
+                            if let Some(db) = &self.db {
+                                let _ = db.record_drill(mid, ok);
+                            }
+                            self.stats.dirty = true;
+                        }
+                    } else if !self.board.hint.on_explain(id, &lines) {
+                        self.play.coach.on_explain(id, &lines);
+                    }
+                }
+                EngResp::Analysis { id, lines } => {
+                    let target = self
+                        .pending_live
+                        .iter()
+                        .find(|(i, _)| *i == id)
+                        .map(|(_, t)| *t);
+                    self.pending_live.retain(|(i, _)| *i != id);
+                    match target {
+                        Some(LiveTarget::Play) => self.play.on_live(id, lines),
+                        Some(LiveTarget::LearnCheck) => {
+                            self.learn
+                                .on_check(id, lines, self.settings.thresholds.inaccuracy)
+                        }
+                        Some(LiveTarget::DrillCheck) => {
+                            let thr = self.settings.thresholds.inaccuracy;
+                            if let Some((mid, ok)) = self.drill.on_check(id, lines, thr) {
+                                if let Some(db) = &self.db {
+                                    let _ = db.record_drill(mid, ok);
+                                }
+                                self.stats.dirty = true;
+                            }
+                        }
+                        None => {}
+                    }
+                }
+            }
+        }
+    }
+
+    fn poll_job(&mut self) {
+        let mut finished = false;
+        let mut new_results = Vec::new();
+        if let Some(job) = self.job.as_mut() {
+            while let Ok(msg) = job.rx.try_recv() {
+                match msg {
+                    JobMsg::Progress {
+                        game,
+                        games,
+                        done,
+                        total,
+                    } => job.progress = (game, games, done, total),
+                    JobMsg::Done(id, a) => new_results.push((id, *a)),
+                    JobMsg::Error(e) => self.job_log.push(format!("⚠ {}", e)),
+                    JobMsg::Finished => finished = true,
+                }
+            }
+        }
+        for (id, a) in new_results {
+            if let Some(db) = self.db.as_mut() {
+                if let Err(e) = db.save_review(id, &a) {
+                    self.job_log.push(format!("Gagal menyimpan review: {}", e));
+                }
+            }
+            let acc = match a.user_color {
+                Some(Color::White) => a.accuracy_white,
+                Some(Color::Black) => a.accuracy_black,
+                None => (a.accuracy_white + a.accuracy_black) / 2.0,
+            };
+            self.job_log.push(format!(
+                "✔ {} vs {} — akurasi {:.1}%, {} kesalahan serius",
+                a.info.white,
+                a.info.black,
+                acc,
+                a.moves
+                    .iter()
+                    .filter(|m| a.user_color.map(|c| c == m.color()).unwrap_or(true)
+                        && m.class.is_serious())
+                    .count()
+            ));
+            self.board.attach_review(id, a);
+            self.stats.dirty = true;
+            self.drill.dirty = true;
+            self.archive.dirty = true;
+            self.progress.dirty = true;
+        }
+        if finished {
+            self.job = None;
+        }
+    }
+
+    /// Mulai review untuk daftar partai di arsip.
+    pub fn start_review(&mut self, ids: Vec<i64>) {
+        let Some(db) = &self.db else { return };
+        let names = self.settings.usernames();
+        let mut list = Vec::new();
+        for id in ids {
+            if let Some((g, uw)) = db.game_input(id) {
+                let color = uw
+                    .map(|w| if w { Color::White } else { Color::Black })
+                    .or_else(|| detect_user_color(&g, &names, &self.settings.profile().name));
+                list.push((id, g, color));
+            }
+        }
+        if list.is_empty() {
+            return;
+        }
+        if let Some(j) = &self.job {
+            j.cancel.store(true, Ordering::Relaxed);
+        }
+        self.job_log.clear();
+        self.job = Some(start_job(self.ctx.clone(), &self.settings, list));
+    }
+
+    pub fn review_running_for(&self, id: i64) -> bool {
+        self.job
+            .as_ref()
+            .map(|j| j.game_ids.contains(&id))
+            .unwrap_or(false)
+    }
+
+    /// Simpan partai ke arsip (belum direview). Mengembalikan id.
+    pub fn archive_game(
+        &mut self,
+        g: &GameInput,
+        user_color: Option<Color>,
+        source_url: &str,
+    ) -> Option<i64> {
+        self.archive_game_ex(g, user_color, source_url).map(|x| x.0)
+    }
+
+    /// Seperti `archive_game`, plus penanda apakah partai baru (false = duplikat).
+    pub fn archive_game_ex(
+        &mut self,
+        g: &GameInput,
+        user_color: Option<Color>,
+        source_url: &str,
+    ) -> Option<(i64, bool)> {
+        let db = self.db.as_mut()?;
+        let (start, positions, _) = analysis::game_positions(g).ok()?;
+        let (opening, eco) = crate::openings::book()
+            .identify(&positions)
+            .map(|(o, _)| (o.name.clone(), o.eco.clone()))
+            .unwrap_or_default();
+        let tc = g
+            .pgn
+            .lines()
+            .find_map(|l| {
+                l.strip_prefix("[TimeControl \"")
+                    .map(|x| x.trim_end_matches("\"]").to_string())
+            })
+            .unwrap_or_default();
+        let a = ArchiveInput {
+            info: g.info.clone(),
+            pgn: g.pgn.clone(),
+            start_fen: crate::features::fen_of(&start),
+            user_white: user_color.map(|c| c == Color::White),
+            opening,
+            eco,
+            time_control: tc,
+            source_url: source_url.to_string(),
+            ply_count: g.sans.len() as i64,
+        };
+        let r = db.archive_game(&a, &g.sans.join(" ")).ok()?;
+        self.archive.dirty = true;
+        Some(r)
+    }
+
+    /// Buka partai arsip di papan analisis (dengan review bila ada).
+    pub fn open_game(&mut self, id: i64, ply: Option<usize>) {
+        let Some(db) = &self.db else { return };
+        let review = db.load_analysis(id);
+        let Some((g, uw)) = db.game_input(id) else {
+            return;
+        };
+        let names = self.settings.usernames();
+        let color = uw
+            .map(|w| if w { Color::White } else { Color::Black })
+            .or_else(|| detect_user_color(&g, &names, &self.settings.profile().name));
+        self.board.load_game(Some(id), &g, color, review);
+        if let Some(p) = ply {
+            self.board.go_to_ply(p);
+        }
+        self.tab = Tab::Analysis;
+    }
+}
+
+/// Tentukan warna pemain dari nama (username profil atau nama profil).
+pub fn detect_user_color(g: &GameInput, names: &[String], profile_name: &str) -> Option<Color> {
+    let w = g.info.white.to_lowercase();
+    let b = g.info.black.to_lowercase();
+    let p = profile_name.to_lowercase();
+    if names.iter().any(|n| *n == w) || w == p || w == "saya" {
+        Some(Color::White)
+    } else if names.iter().any(|n| *n == b) || b == p || b == "saya" {
+        Some(Color::Black)
+    } else {
+        None
+    }
+}
+
+pub fn class_color(c: MoveClass) -> Color32 {
+    match c {
+        MoveClass::Brilliant => Color32::from_rgb(27, 172, 166),
+        MoveClass::Great => Color32::from_rgb(92, 139, 176),
+        MoveClass::Best => Color32::from_rgb(129, 182, 76),
+        MoveClass::Excellent => Color32::from_rgb(110, 175, 90),
+        MoveClass::Good => Color32::from_rgb(149, 175, 138),
+        MoveClass::Book => Color32::from_rgb(168, 136, 101),
+        MoveClass::Inaccuracy => Color32::from_rgb(240, 194, 40),
+        MoveClass::Mistake => Color32::from_rgb(232, 130, 40),
+        MoveClass::Miss => Color32::from_rgb(238, 110, 85),
+        MoveClass::Blunder => Color32::from_rgb(220, 50, 50),
+    }
+}
+
+/// Tampilkan komentar sebagai bagian-bagian yang bisa dilipat.
+pub fn show_commentary(ui: &mut egui::Ui, c: &Commentary, id: &str) {
+    if !c.headline.is_empty() {
+        ui.label(RichText::new(&c.headline).strong().size(15.0));
+        ui.add_space(4.0);
+    }
+    for (i, s) in c.sections.iter().enumerate() {
+        egui::CollapsingHeader::new(RichText::new(&s.title).strong())
+            .id_salt(format!("{}-{}", id, i))
+            .default_open(true)
+            .show(ui, |ui| {
+                for item in &s.items {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("•");
+                        ui.label(item);
+                    });
+                }
+            });
+    }
+}
+
+/// Bar horizontal sederhana dengan label.
+pub fn hbar(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: f64,
+    max: f64,
+    color: Color32,
+    suffix: &str,
+) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.add_sized([210.0, 18.0], egui::Label::new(label).truncate());
+        let w = 260.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 16.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, 3.0, ui.visuals().extreme_bg_color);
+        let frac = if max > 0.0 {
+            (value / max).clamp(0.0, 1.0)
+        } else {
+            0.0
+        } as f32;
+        let mut r = rect;
+        r.set_width(rect.width() * frac);
+        p.rect_filled(r, 3.0, color);
+        ui.label(suffix);
+    })
+    .response
+}
+
+/// Tanggal hari ini (YYYY.MM.DD) tanpa dependensi tambahan.
+pub fn today() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+        + 7 * 3600; // WIB
+    let days = secs.div_euclid(86_400);
+    // civil_from_days (Howard Hinnant)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{:04}.{:02}.{:02}", y, m, d)
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_engine();
+        self.poll_job();
+
+        egui::SidePanel::left("nav")
+            .exact_width(168.0)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::NAV_BG)
+                    .inner_margin(egui::Margin::symmetric(8, 10)),
+            )
+            .show(ctx, |ui| self.nav(ui));
+
+        if self.show_support {
+            self.support_dialog(ctx);
+        }
+        if self.show_profile_dialog {
+            self.profile_dialog(ctx);
+        }
+
+        // Hentikan analisis streaming saat meninggalkan papan analisis
+        if self.last_tab == Tab::Analysis && self.tab != Tab::Analysis {
+            self.engine.send(EngReq::StopStream);
+            self.board.stream_id = None;
+            self.board.stream_key.clear();
+        }
+        self.last_tab = self.tab;
+
+        if !self.db_error.is_empty() {
+            egui::TopBottomPanel::bottom("dberr").show(ctx, |ui| {
+                ui.colored_label(
+                    Color32::RED,
+                    format!("Database tidak bisa dibuka: {}", self.db_error),
+                );
+            });
+        }
+
+        match self.tab {
+            Tab::Play => self.ui_play(ctx),
+            Tab::Analysis => self.ui_board(ctx),
+            Tab::Learn => self.ui_learn(ctx),
+            Tab::Archive => self.ui_archive(ctx),
+            Tab::Stats => self.ui_stats(ctx),
+            Tab::Progress => self.ui_progress(ctx),
+            Tab::Settings => self.ui_settings(ctx),
+        }
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.settings.save();
+        if let Some(j) = &self.job {
+            j.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+impl App {
+    fn nav(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            RichText::new("♞ Chess Coach")
+                .size(19.0)
+                .strong()
+                .color(Color32::WHITE),
+        );
+        ui.add_space(14.0);
+        let (_, due) = self.db.as_ref().map(|d| d.drill_counts()).unwrap_or((0, 0));
+        let items: [(Tab, &str, String); 7] = [
+            (Tab::Play, "♟", "Main".into()),
+            (Tab::Analysis, "🔍", "Analisis".into()),
+            (
+                Tab::Learn,
+                "🎓",
+                if due > 0 {
+                    format!("Belajar ({})", due)
+                } else {
+                    "Belajar".into()
+                },
+            ),
+            (Tab::Progress, "📈", "Progres".into()),
+            (Tab::Archive, "📁", "Arsip".into()),
+            (Tab::Stats, "📊", "Statistik".into()),
+            (Tab::Settings, "⚙", "Pengaturan".into()),
+        ];
+        for (t, icon, label) in items {
+            if theme::nav_item(ui, icon, &label, self.tab == t).clicked() {
+                self.tab = t;
+            }
+        }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            // Status engine & job
+            if !self.engine_error.is_empty() {
+                ui.label(
+                    RichText::new("● Engine bermasalah")
+                        .color(Color32::from_rgb(230, 90, 90))
+                        .small(),
+                )
+                .on_hover_text(&self.engine_error);
+            } else if self.engine_name.is_empty() {
+                ui.label(RichText::new("● menghubungkan engine…").weak().small());
+            } else {
+                ui.label(
+                    RichText::new(format!("● {}", self.engine_name))
+                        .color(theme::GREEN)
+                        .small(),
+                );
+            }
+            if let Some(j) = &self.job {
+                let (g, gs, d, t) = j.progress;
+                let frac = if t > 0 { d as f32 / t as f32 } else { 0.0 };
+                ui.add(
+                    egui::ProgressBar::new(frac)
+                        .desired_width(148.0)
+                        .text(format!("Review {}/{}", g.max(1), gs.max(1))),
+                );
+            }
+            ui.add_space(6.0);
+            let mut switch_to = None;
+            egui::ComboBox::from_id_salt("profile_pick")
+                .width(148.0)
+                .selected_text(format!("👤 {}", self.settings.profile().name))
+                .show_ui(ui, |ui| {
+                    for (i, p) in self.settings.profiles.iter().enumerate() {
+                        if ui
+                            .selectable_label(i == self.settings.active_profile, &p.name)
+                            .clicked()
+                        {
+                            switch_to = Some(i);
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("+ Tambah pengguna…").clicked() {
+                        self.show_profile_dialog = true;
+                        self.new_profile_name.clear();
+                    }
+                });
+            if let Some(i) = switch_to {
+                if i != self.settings.active_profile {
+                    self.switch_profile(i);
+                }
+            }
+            ui.label(RichText::new("Pengguna").weak().small());
+            ui.add_space(6.0);
+            if ui
+                .add_sized(
+                    [ui.available_width(), 28.0],
+                    egui::Button::new(RichText::new("☕ Dukung developer").color(Color32::WHITE))
+                        .fill(Color32::from_rgb(200, 45, 50)),
+                )
+                .on_hover_text(
+                    "Chess Coach gratis & open source. Dukungan lewat QRIS membantu pengembangan.",
+                )
+                .clicked()
+            {
+                self.show_support = true;
+            }
+        });
+    }
+
+    /// Jendela QRIS untuk mendukung pengembang.
+    fn support_dialog(&mut self, ctx: &egui::Context) {
+        if self.support_tex.is_none() {
+            if let Some(pm) =
+                tiny_skia::Pixmap::decode_png(include_bytes!("../assets/support/qris.png")).ok()
+            {
+                let mut rgba = Vec::with_capacity(pm.data().len());
+                for p in pm.pixels() {
+                    let c = p.demultiply();
+                    rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+                }
+                let img = egui::ColorImage::from_rgba_unmultiplied(
+                    [pm.width() as usize, pm.height() as usize],
+                    &rgba,
+                );
+                self.support_tex =
+                    Some(ctx.load_texture("qris", img, egui::TextureOptions::LINEAR));
+            }
+        }
+        let mut open = true;
+        egui::Window::new("☕ Dukung developer")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.set_max_width(440.0);
+                ui.label(RichText::new("Chess Coach gratis dan open source (GPL-3.0).").strong());
+                ui.label("Kalau aplikasi ini membantu latihanmu, kamu bisa mendukung pengembangannya lewat QRIS — scan dengan aplikasi bank atau e-wallet apa pun. Nominal bebas, sepenuhnya sukarela.");
+                ui.add_space(6.0);
+                if let Some(t) = &self.support_tex {
+                    let size = t.size_vec2();
+                    let w = 430.0_f32.min(size.x);
+                    ui.vertical_centered(|ui| {
+                        ui.add(egui::Image::new((t.id(), egui::vec2(w, w * size.y / size.x))));
+                    });
+                }
+                ui.add_space(4.0);
+                ui.label(RichText::new("QRIS a.n. AhmadHdr Solutions · NMID ID1026498810690").small().weak());
+                ui.hyperlink_to("Kode sumber di GitHub", "https://github.com/ahmadhdrtech/chess-coach");
+            });
+        if !open {
+            self.show_support = false;
+        }
+    }
+
+    fn profile_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let mut create = false;
+        egui::Window::new("Tambah pengguna")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 80.0))
+            .show(ctx, |ui| {
+                ui.label("Setiap pengguna punya arsip partai, statistik, dan drill sendiri.");
+                ui.horizontal(|ui| {
+                    ui.label("Nama:");
+                    let r = ui.text_edit_singleline(&mut self.new_profile_name);
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        create = true;
+                    }
+                });
+                if ui
+                    .add_enabled(
+                        !self.new_profile_name.trim().is_empty(),
+                        egui::Button::new("Buat & pakai"),
+                    )
+                    .clicked()
+                {
+                    create = true;
+                }
+            });
+        if create && !self.new_profile_name.trim().is_empty() {
+            let name = self.new_profile_name.clone();
+            let i = self.settings.add_profile(&name);
+            self.switch_profile(i);
+            self.show_profile_dialog = false;
+        } else if !open {
+            self.show_profile_dialog = false;
+        }
+    }
+}

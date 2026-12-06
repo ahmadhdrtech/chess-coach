@@ -1,0 +1,4 @@
+# Windows (MSVC): runtime C ditautkan statis agar chess-coach.exe tidak butuh
+# Microsoft Visual C++ Redistributable (VCRUNTIME140.dll) di PC pengguna.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

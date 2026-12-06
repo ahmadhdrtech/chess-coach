@@ -1,0 +1,151 @@
+<p align="center">
+  <img src="docs/images/thumbnail-1600x900.png" alt="Chess Coach — pelatih catur desktop bertenaga Stockfish" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/ahmadhdrtech/chess-coach/releases/latest"><b>⬇ Unduh untuk Windows</b></a> ·
+  <a href="docs/PANDUAN.md">Panduan lengkap</a> ·
+  <a href="docs/SPESIFIKASI.md">Spesifikasi</a> ·
+  <a href="#dukung-pengembangan">Dukung developer</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="Lisensi GPL-3.0" src="https://img.shields.io/badge/lisensi-GPL--3.0-81b64c"></a>
+  <img alt="Windows 10/11 64-bit" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-2f6fa8">
+  <img alt="Rust" src="https://img.shields.io/badge/dibuat%20dengan-Rust-b7410e">
+  <a href="https://github.com/ahmadhdrtech/chess-coach/actions/workflows/build-windows.yml"><img alt="Build" src="https://github.com/ahmadhdrtech/chess-coach/actions/workflows/build-windows.yml/badge.svg"></a>
+</p>
+
+# Chess Coach
+
+**Chess Coach** adalah aplikasi catur desktop gratis dan open source untuk berlatih melawan
+Stockfish, me-review partai seperti di chess.com, dan—yang terpenting—**memahami kenapa** sebuah
+langkah salah. Setiap kesalahanmu dikelompokkan secara statistik, lalu dijadikan latihan terarah,
+sehingga kamu tahu persis apa yang perlu diperbaiki.
+
+Fokusnya bukan menghafal variasi, tetapi melatih kepekaan: melihat ancaman, menemukan peluang,
+menghitung lebih cepat dan tepat, lalu memilih strategi.
+
+## Fitur utama
+
+| | |
+|---|---|
+| **Game Review ala chess.com** — akurasi, klasifikasi Brilian/Hebat/Terbaik … Blunder/Peluang terlewat, grafik peluang menang, momen penting. Standar penilaian Chess.com (termasuk penyesuaian rating), Lichess, atau kustom. | <img src="docs/screenshots/01-review-momen.png" width="420"> |
+| **"Kenapa salah?" di papan** — balasan lawan digambar dengan panah bernomor, plus penjelasan dalam bahasa manusia: penjaga yang pergi, buah tak terjaga, ancaman yang terlewat, akibat materinya. | <img src="docs/screenshots/03-kenapa-salah.png" width="420"> |
+| **Pelatih langkah demi langkah** — jelaskan langkah terbaik atau bandingkan dua langkah ±5 langkah ke depan. Klik langkah mana pun untuk memainkannya di papan, lanjutkan dengan ◀ ▶, lalu **Esc** untuk kembali. | <img src="docs/screenshots/04-variasi-di-papan.png" width="420"> |
+| **Main melawan Stockfish** — level 0–20, jam catur, premove, takeback, komentar posisi (ancaman, peluang, strategi) dan petunjuk bertahap yang tidak langsung membocorkan jawaban. | <img src="docs/screenshots/05-main-vs-stockfish.png" width="420"> |
+| **Latihan kesalahanku** — posisi dari kesalahanmu sendiri muncul lagi (jadwal berulang). Petunjuk bertahap: situasi → strategi → buah → jawaban. | <img src="docs/screenshots/06-latihan-kesalahan.png" width="420"> |
+| **Statistik & Progres** — 9 kategori kesalahan dan 14 motif kesalahan, per fase dan situasi, akurasi mingguan, serta rencana belajar otomatis dari 20 partai terakhir. | <img src="docs/screenshots/10-statistik.png" width="420"> |
+| **Belajar pembukaan** — 3.800+ variasi bernama (offline), 30 keluarga pembukaan dengan ide, rencana, jebakan, dan kuis hafalan; kursus middlegame & endgame. | <img src="docs/screenshots/07-belajar-pembukaan.png" width="420"> |
+| **Jelajah** — statistik langkah dari database Master, Lichess, Pemain Lichess, atau **partaimu sendiri** (offline); dimuat otomatis setiap langkah berganti. | <img src="docs/screenshots/08-jelajah.png" width="420"> |
+| **Ekspor review ke PDF & Word** — dokumen berwarna dengan daftar isi bertautan, diagram setiap langkah, dan penjelasan yang bisa dibaca di mana saja tanpa aplikasi. | <img src="docs/screenshots/14-ekspor-pdf.png" width="420"> |
+
+Fitur lain: arsip partai dengan impor dari **Chess.com / Lichess / PGN**, review massal di latar
+belakang, multi-pengguna (data terpisah), **engine UCI lain** selain Stockfish, papan hijau ala
+chess.com atau cokelat, semuanya dalam Bahasa Indonesia.
+
+<details>
+<summary><b>Lihat semua screenshot</b></summary>
+
+| | |
+|---|---|
+| <img src="docs/screenshots/02-review-ringkasan.png" alt="Ringkasan review"> | <img src="docs/screenshots/09-progres.png" alt="Progres & rencana belajar"> |
+| Ringkasan review & tabel langkah | Progres & rencana belajar |
+| <img src="docs/screenshots/11-arsip.png" alt="Arsip partai"> | <img src="docs/screenshots/12-pengaturan-engine.png" alt="Pengaturan engine"> |
+| Arsip partai & impor | Pengaturan: engine, standar penilaian |
+| <img src="docs/screenshots/13-dukung-developer.png" alt="Dukung developer"> | <img src="docs/screenshots/08-jelajah.png" alt="Jelajah"> |
+| Dukung developer (QRIS) | Jelajah: statistik pembukaan |
+
+</details>
+
+## Unduh & pasang
+
+1. Buka halaman **[Releases](https://github.com/ahmadhdrtech/chess-coach/releases/latest)**.
+2. Unduh **`ChessCoach-Setup-x.y.z.exe`** lalu jalankan. Tidak perlu hak administrator, Rust,
+   maupun Visual C++ Runtime. Stockfish sudah termasuk.
+   *Atau* unduh versi **portable `.zip`**, ekstrak, lalu jalankan `chess-coach.exe`.
+3. Windows SmartScreen mungkin memperingatkan karena installer belum ditandatangani:
+   klik **More info → Run anyway**.
+
+Update cukup dengan memasang versi baru — partai, review, dan progresmu tetap aman di
+`%APPDATA%\ChessCoach`.
+
+## Mulai cepat
+
+1. **Pengaturan → Pengguna**: isi username Chess.com/Lichess-mu agar warnamu dikenali saat impor.
+2. **Arsip → Impor partai**: ketik `chess.com NAMAMU` atau `lichess NAMAMU`, lalu **Unduh ke Arsip**.
+3. **★ Review semua yang belum** — review berjalan di latar belakang dengan beberapa engine paralel.
+4. Buka partai → tab **Review**: telusuri momen penting, tekan **Kenapa salah?**, **Cari sendiri**,
+   atau **📄 Ekspor PDF**.
+5. **Statistik** dan **Progres** menunjukkan kelemahan utamamu; **Belajar → Latihan kesalahanku**
+   melatihnya.
+
+Penjelasan setiap fitur ada di **[docs/PANDUAN.md](docs/PANDUAN.md)**.
+
+## Engine lain
+
+Taruh engine UCI apa pun di folder `engines\` di samping aplikasi, lalu pilih di
+**Pengaturan → Chess engine** (atau **+ Tambah engine…**). Engine open source populer:
+
+| Engine | Ciri khas |
+|---|---|
+| [Stockfish](https://stockfishchess.org/download/) | Terkuat di dunia, bawaan Chess Coach |
+| [Leela Chess Zero (Lc0)](https://lczero.org/play/quickstart/) | Jaringan saraf ala AlphaZero, paling cepat dengan GPU |
+| [Maia](https://github.com/CSSLab/maia-chess) | Jaringan Lc0 yang meniru gaya manusia 1100–1900 — lawan latihan yang "manusiawi" |
+| [Berserk](https://github.com/jhonnold/berserk) | Sangat kuat, gaya agresif |
+| [Ethereal](https://github.com/AndyGrant/Ethereal) | Kuat, kode rapi |
+| [Koivisto](https://github.com/Luecx/Koivisto) · [Stormphrax](https://github.com/Ciekce/Stormphrax) · [Obsidian](https://github.com/gab8192/Obsidian) | Engine NNUE papan atas |
+| [Caissa](https://github.com/Witek902/Caissa) · [Alexandria](https://github.com/PGG106/Alexandria) · [Viridithas](https://github.com/cosmobobak/viridithas) (Rust) | Kuat & aktif dikembangkan |
+| [Patricia](https://github.com/Adam-Kulju/Patricia) | Sangat agresif — seru untuk latihan bertahan |
+
+Petunjuk lengkap: [engines/README.md](engines/README.md).
+
+## Spesifikasi singkat
+
+| | Minimum | Disarankan |
+|---|---|---|
+| OS | Windows 10 64-bit | Windows 11 64-bit |
+| CPU | x86-64, 2 core | 4+ core dengan AVX2 |
+| RAM | 4 GB | 8 GB |
+| Penyimpanan | 250 MB | 1 GB (arsip besar + ekspor) |
+| Layar | 1280 × 800 | 1600 × 900 |
+
+Terpasang ±100–135 MB; data ±80 KB per partai yang direview. Rincian lengkap (pemakaian RAM,
+kecepatan review, ukuran dokumen ekspor): **[docs/SPESIFIKASI.md](docs/SPESIFIKASI.md)**.
+
+## Build dari kode sumber
+
+```bash
+git clone https://github.com/ahmadhdrtech/chess-coach.git
+cd chess-coach
+# taruh Stockfish di engines/stockfish/ (lihat engines/README.md)
+cargo build --release
+./target/release/chess-coach        # Windows: target\release\chess-coach.exe
+```
+
+Butuh Rust stabil (<https://rustup.rs>); di Windows juga Visual Studio Build Tools (C++). Installer
+dan versi portable dibuat otomatis oleh GitHub Actions untuk setiap tag `v*`.
+
+## Dukung pengembangan
+
+Chess Coach gratis untuk semua orang. Kalau aplikasi ini membantu latihanmu, kamu bisa mendukung
+pengembangannya lewat **QRIS** (semua bank & e-wallet). Nominal bebas, sepenuhnya sukarela — tombol
+**☕ Dukung developer** juga ada di dalam aplikasi.
+
+<p align="center"><img src="docs/images/qris.png" alt="QRIS AhmadHdr Solutions — NMID ID1026498810690" width="300"></p>
+
+Cara lain: beri ⭐ di repositori ini, laporkan bug, atau sarankan fitur di
+[Issues](https://github.com/ahmadhdrtech/chess-coach/issues).
+
+## Lisensi & legal
+
+Chess Coach © 2026 AhmadHdr Solutions — perangkat lunak bebas di bawah
+**[GNU GPL v3.0 atau lebih baru](LICENSE)**.
+
+* [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) — Stockfish (GPL-3.0), gambar bidak cburnett
+  (GPL-2.0+), database pembukaan Lichess (CC0), font DejaVu, dan pustaka Rust.
+* [PRIVACY.md](PRIVACY.md) — semua data tersimpan di komputermu; tanpa telemetri.
+* [DISCLAIMER.md](DISCLAIMER.md) — tanpa jaminan; jangan pakai engine saat partai berlangsung (fair play).
+* [CONTRIBUTING.md](CONTRIBUTING.md) — cara berkontribusi.
+
+Chess Coach tidak berafiliasi dengan Chess.com, Lichess, maupun proyek Stockfish.

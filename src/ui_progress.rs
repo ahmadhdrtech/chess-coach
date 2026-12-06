@@ -1,0 +1,775 @@
+//! Menu Progres & Rencana: target harian, rencana belajar otomatis dari kelemahanmu,
+//! area yang ingin kamu perdalam, progres (akurasi mingguan, perubahan per kategori,
+//! penguasaan drill, pelajaran, pembukaan), dan menu latihan cepat.
+
+use eframe::egui::{self, Color32, RichText};
+use egui_plot::{Bar, BarChart, Line, Plot, PlotPoints};
+
+use crate::analysis::{Category, ALL_CATEGORIES};
+use crate::app::{App, Tab};
+use crate::db::{CountRow, Filter};
+use crate::theme;
+use crate::ui_learn::Section;
+
+#[derive(Default)]
+pub struct ProgressState {
+    pub dirty: bool,
+    pub loaded: bool,
+    pub today: (i64, i64, i64),
+    pub weekly: Vec<(String, i64, f64, f64)>,
+    pub change: (i64, i64, Vec<(String, f64, f64)>),
+    pub mastery: (i64, i64, i64, i64),
+    pub activity: Vec<(String, i64, i64)>,
+    pub lessons: Vec<String>,
+    pub openings: Vec<(String, i64, i64, i64, i64, f64)>,
+    pub quiz: Vec<(String, i64, f64)>,
+    pub focus: Vec<(String, String)>,
+    pub by_category: Vec<CountRow>,
+    pub by_motif: Vec<CountRow>,
+    pub unreviewed: usize,
+    pub add_opening: String,
+    pub note_edit: String,
+}
+
+/// Topik fokus yang bisa dipilih (kunci, label, penjelasan singkat)
+const FOCUS_TOPICS: [(&str, &str, &str); 8] = [
+    (
+        "taktik",
+        "Taktik (garpu, paku, serangan tersingkap)",
+        "Mengenali pola pukulan dan memakainya",
+    ),
+    (
+        "pertahanan",
+        "Melihat ancaman lawan",
+        "Kebiasaan cek: skak, makan, ancaman lawan sebelum melangkah",
+    ),
+    (
+        "kalkulasi",
+        "Kalkulasi variasi",
+        "Menghitung 3–5 langkah ke depan dengan tepat",
+    ),
+    (
+        "pembukaan",
+        "Repertoar pembukaan",
+        "Memahami ide & rencana pembukaan yang kamu mainkan",
+    ),
+    (
+        "middlegame",
+        "Rencana middlegame",
+        "Membaca struktur pion dan memilih rencana",
+    ),
+    (
+        "endgame",
+        "Teknik endgame",
+        "Posisi dasar: oposisi, Lucena, Philidor, mat dasar",
+    ),
+    (
+        "raja",
+        "Keselamatan & serangan raja",
+        "Kapan rokade, kapan menyerang raja lawan",
+    ),
+    (
+        "waktu",
+        "Manajemen waktu",
+        "Tidak kehabisan waktu, tidak tergesa di posisi kritis",
+    ),
+];
+
+/// Pelajaran yang relevan untuk tiap kategori kesalahan / fokus.
+fn lessons_for(key: &str) -> &'static [&'static str] {
+    match key {
+        "king_safety" | "raja" | "allowed_mate" => {
+            &["mg-keputusan/kapan-rokade", "mg-keputusan/greek-gift"]
+        }
+        "missed_tactic" | "missed_mate" | "taktik" => &["mg-keputusan/greek-gift"],
+        "positional" | "middlegame" => &[
+            "mg-keputusan/arah-serangan",
+            "mg-keputusan/iqp",
+            "mg-keputusan/carlsbad",
+        ],
+        "endgame" => &[
+            "eg-dasar/kqk",
+            "eg-dasar/krk",
+            "eg-dasar/kotak",
+            "eg-dasar/oposisi",
+            "eg-dasar/lucena",
+            "eg-dasar/philidor",
+        ],
+        "hanging_piece" | "failed_defense" | "allowed_tactic" | "pertahanan" | "kalkulasi" => {
+            &["mg-keputusan/kapan-rokade"]
+        }
+        _ => &[],
+    }
+}
+
+enum Act {
+    Drill(Option<Category>),
+    Lesson(String),
+    Family(String),
+    LearnSection(Section),
+    ReviewAll,
+    PlayCoached,
+    Tab(Tab),
+}
+
+impl App {
+    fn reload_progress(&mut self) {
+        let Some(db) = &self.db else { return };
+        let p = &mut self.progress;
+        p.today = db.today_activity();
+        p.weekly = db.weekly(12);
+        p.change = db.category_change(10);
+        p.mastery = db.drill_mastery();
+        p.activity = db.drill_activity(14);
+        p.lessons = db.lessons_done();
+        p.openings = db.opening_stats();
+        p.quiz = db.quiz_summary();
+        p.focus = db.focus_list();
+        let f = Filter {
+            last_games: 20,
+            serious_only: false,
+        };
+        p.by_category = db.counts_by("category", &f);
+        p.by_motif = db
+            .counts_by("motif", &f)
+            .into_iter()
+            .filter(|r| !r.key.is_empty())
+            .collect();
+        p.unreviewed = db.unreviewed_ids().len();
+        p.loaded = true;
+        p.dirty = false;
+    }
+
+    pub fn ui_progress(&mut self, ctx: &egui::Context) {
+        if !self.progress.loaded || self.progress.dirty {
+            self.reload_progress();
+        }
+        let mut act: Option<Act> = None;
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().id_salt("progress_scroll").auto_shrink([false, false]).show(ui, |ui| {
+                ui.label(RichText::new("Progres & Rencana Belajar").size(22.0).strong());
+                ui.label(RichText::new("Rencana disusun dari kesalahanmu sendiri (20 partai terakhir) dan area yang kamu pilih untuk diperdalam.").color(theme::TEXT_DIM));
+                ui.add_space(8.0);
+                ui.columns(2, |cols| {
+                    self.progress_today(&mut cols[0], &mut act);
+                    cols[0].add_space(8.0);
+                    self.progress_plan(&mut cols[0], &mut act);
+                    cols[0].add_space(8.0);
+                    self.progress_focus(&mut cols[0]);
+                    self.progress_stats(&mut cols[1]);
+                    cols[1].add_space(8.0);
+                    self.progress_training_menu(&mut cols[1], &mut act);
+                });
+            });
+        });
+        if let Some(a) = act {
+            match a {
+                Act::Drill(c) => {
+                    self.drill.category = c;
+                    self.drill.specific = false;
+                    self.drill.dirty = true;
+                    self.learn.section = Section::Drill;
+                    self.tab = Tab::Learn;
+                }
+                Act::Lesson(key) => {
+                    let cont = crate::content::content();
+                    let mut parts = key.splitn(2, '/');
+                    let (c, l) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+                    if let Some(ci) = cont.courses.iter().position(|x| x.id == c) {
+                        self.learn.course = Some(ci);
+                        self.learn.lesson = cont.courses[ci].lessons.iter().position(|x| x.id == l);
+                        self.learn.step = 0;
+                    }
+                    self.learn.section = Section::Courses;
+                    self.tab = Tab::Learn;
+                }
+                Act::Family(f) => {
+                    self.learn.open_family(&f);
+                    self.tab = Tab::Learn;
+                }
+                Act::LearnSection(s) => {
+                    self.learn.section = s;
+                    self.learn.lesson = None;
+                    self.tab = Tab::Learn;
+                }
+                Act::ReviewAll => {
+                    let ids = self
+                        .db
+                        .as_ref()
+                        .map(|d| d.unreviewed_ids())
+                        .unwrap_or_default();
+                    self.start_review(ids);
+                    self.tab = Tab::Archive;
+                }
+                Act::PlayCoached => {
+                    self.play.threat_warning = true;
+                    self.play.show_commentary = true;
+                    self.play.hide_answers = true;
+                    self.play.started = false;
+                    self.tab = Tab::Play;
+                }
+                Act::Tab(t) => self.tab = t,
+            }
+        }
+    }
+
+    fn progress_today(&mut self, ui: &mut egui::Ui, act: &mut Option<Act>) {
+        let (d, g, l) = self.progress.today;
+        theme::card(ui, |ui| {
+            ui.label(RichText::new("Hari ini").size(16.0).strong());
+            let mut changed = false;
+            let mut row = |ui: &mut egui::Ui,
+                           label: &str,
+                           done: i64,
+                           target: &mut u32,
+                           a: Act|
+             -> Option<Act> {
+                let mut out = None;
+                ui.horizontal(|ui| {
+                    let frac = (done as f32 / (*target).max(1) as f32).min(1.0);
+                    let txt = format!("{}  {}/{}", label, done, target);
+                    ui.add(
+                        egui::ProgressBar::new(frac)
+                            .desired_width(230.0)
+                            .text(txt)
+                            .fill(if frac >= 1.0 {
+                                theme::GREEN
+                            } else {
+                                Color32::from_rgb(0x5d, 0x86, 0x35)
+                            }),
+                    );
+                    changed |= ui
+                        .add(
+                            egui::DragValue::new(target)
+                                .range(0..=100)
+                                .prefix("target "),
+                        )
+                        .changed();
+                    if ui.small_button("Mulai").clicked() {
+                        out = Some(a);
+                    }
+                });
+                out
+            };
+            let a1 = row(
+                ui,
+                "Drill",
+                d,
+                &mut self.settings.daily_drills,
+                Act::Drill(None),
+            );
+            let a2 = row(
+                ui,
+                "Partai",
+                g,
+                &mut self.settings.daily_games,
+                Act::Tab(Tab::Play),
+            );
+            let a3 = row(
+                ui,
+                "Pelajaran",
+                l,
+                &mut self.settings.daily_lessons,
+                Act::LearnSection(Section::Courses),
+            );
+            if let Some(a) = a1.or(a2).or(a3) {
+                *act = Some(a);
+            }
+            if changed {
+                self.settings.save();
+            }
+        });
+    }
+
+    fn progress_plan(&mut self, ui: &mut egui::Ui, act: &mut Option<Act>) {
+        let p = &self.progress;
+        let impact = |r: &CountRow| r.count as f64 * r.avg_loss;
+        let mut cats: Vec<&CountRow> = p.by_category.iter().collect();
+        cats.sort_by(|a, b| {
+            impact(b)
+                .partial_cmp(&impact(a))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        theme::card(ui, |ui| {
+            ui.label(
+                RichText::new("Rencana belajar minggu ini")
+                    .size(16.0)
+                    .strong(),
+            );
+            let mut n = 0;
+            let mut item = |ui: &mut egui::Ui, title: String, why: String, button: &str, a: Act| {
+                n += 1;
+                ui.add_space(4.0);
+                ui.horizontal_top(|ui| {
+                    ui.label(
+                        RichText::new(format!("{}.", n))
+                            .strong()
+                            .color(theme::GREEN),
+                    );
+                    if ui
+                        .add_sized([92.0, 26.0], egui::Button::new(button))
+                        .clicked()
+                    {
+                        *act = Some(a);
+                    }
+                    ui.vertical(|ui| {
+                        ui.set_max_width(ui.available_width());
+                        ui.add(egui::Label::new(RichText::new(&title).strong()).wrap());
+                        ui.add(
+                            egui::Label::new(RichText::new(&why).small().color(theme::TEXT_DIM))
+                                .wrap(),
+                        );
+                    });
+                });
+            };
+            if cats.is_empty() {
+                item(
+                    ui,
+                    "Mainkan & review beberapa partai dulu".into(),
+                    "Rencana otomatis butuh data kesalahan dari partai yang sudah direview.".into(),
+                    "Main",
+                    Act::Tab(Tab::Play),
+                );
+            }
+            for r in cats.iter().take(2) {
+                let c = Category::from_key(&r.key);
+                item(
+                    ui,
+                    format!("Kelemahan: {} — drill {} posisi/hari", c.label(), self.settings.daily_drills.max(5)),
+                    format!("{} kesalahan di 20 partai terakhir. Latih dengan petunjuk bertahap; dihitung berhasil hanya tanpa bantuan.", r.count),
+                    "Drill",
+                    Act::Drill(Some(c)),
+                );
+                for key in lessons_for(c.key())
+                    .iter()
+                    .filter(|k| !p.lessons.contains(&k.to_string()))
+                    .take(1)
+                {
+                    item(
+                        ui,
+                        format!("Pelajaran terkait: {}", lesson_title(key)),
+                        "Konsep yang langsung berkaitan dengan kesalahan ini.".into(),
+                        "Buka",
+                        Act::Lesson(key.to_string()),
+                    );
+                }
+            }
+            if let Some(m) = p.by_motif.iter().max_by_key(|r| r.count) {
+                if let Some(mo) = crate::coach::Motif::from_key(&m.key) {
+                    item(
+                        ui,
+                        format!("Pola tersering: {} ({}×)", mo.label(), m.count),
+                        "Di setiap partai, sebelum melangkah cek apakah pola ini bisa terjadi pada buahmu (dan buah lawan).".into(),
+                        "Lihat statistik",
+                        Act::Tab(Tab::Stats),
+                    );
+                }
+            }
+            // Pembukaan: yang paling sering dimainkan dengan hasil terburuk
+            if let Some(o) = p
+                .openings
+                .iter()
+                .filter(|o| o.1 >= 2)
+                .max_by(|a, b| ((a.4 - a.2) * 10 + a.1).cmp(&((b.4 - b.2) * 10 + b.1)))
+            {
+                item(
+                    ui,
+                    format!("Perdalam pembukaan: {}", o.0),
+                    format!("{} partai: {} menang, {} seri, {} kalah. Pelajari arah serangan & rencana, lalu kuis varian utamanya.", o.1, o.2, o.3, o.4),
+                    "Pelajari",
+                    Act::Family(o.0.clone()),
+                );
+            }
+            if p.unreviewed > 0 {
+                item(
+                    ui,
+                    format!("Review {} partai yang belum direview", p.unreviewed),
+                    "Kesalahan baru masuk ke drill dan statistik setelah direview.".into(),
+                    "Review",
+                    Act::ReviewAll,
+                );
+            }
+            // Fokus pilihan pengguna
+            for (k, _) in &p.focus {
+                if let Some(fam) = k.strip_prefix("opening:") {
+                    item(
+                        ui,
+                        format!("Fokus: pembukaan {}", fam),
+                        "Area yang kamu pilih untuk diperdalam.".into(),
+                        "Pelajari",
+                        Act::Family(fam.to_string()),
+                    );
+                } else if let Some((_, label, why)) = FOCUS_TOPICS.iter().find(|t| t.0 == k) {
+                    let next = lessons_for(k)
+                        .iter()
+                        .find(|x| !p.lessons.contains(&x.to_string()));
+                    match (k.as_str(), next) {
+                        ("taktik", _) | ("pertahanan", _) | ("kalkulasi", _) => item(
+                            ui,
+                            format!("Fokus: {}", label),
+                            format!("{}. Latih drill + mode 'Latih posisi ini' di Analisis.", why),
+                            "Drill",
+                            Act::Drill(None),
+                        ),
+                        ("waktu", _) => item(ui, format!("Fokus: {}", label), "Main dengan jam 10|5 dan bagi waktu: cek cepat di posisi tenang, waktu lebih di posisi kritis.".into(), "Main", Act::Tab(Tab::Play)),
+                        ("pembukaan", _) => item(ui, format!("Fokus: {}", label), why.to_string(), "Buka", Act::LearnSection(Section::Openings)),
+                        (_, Some(l)) => item(ui, format!("Fokus: {}", label), format!("Pelajaran berikutnya: {}", lesson_title(l)), "Buka", Act::Lesson(l.to_string())),
+                        _ => item(ui, format!("Fokus: {}", label), format!("{} — semua pelajaran terkait sudah selesai; lanjutkan dengan drill & partai.", why), "Drill", Act::Drill(None)),
+                    }
+                }
+            }
+            item(ui, "Main 1 partai dengan pelatih aktif".into(), "Peringatan ancaman + petunjuk bertahap; terapkan kebiasaan cek skak–makan–ancaman di tiap langkah.".into(), "Main", Act::PlayCoached);
+        });
+    }
+
+    fn progress_focus(&mut self, ui: &mut egui::Ui) {
+        let mut set: Option<(String, bool)> = None;
+        theme::card(ui, |ui| {
+            ui.label(
+                RichText::new("Yang ingin kamu perdalam")
+                    .size(16.0)
+                    .strong(),
+            );
+            ui.label(
+                RichText::new("Pilihanmu masuk ke rencana belajar di atas.")
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
+            for (k, label, why) in FOCUS_TOPICS {
+                let mut on = self.progress.focus.iter().any(|f| f.0 == k);
+                if ui.checkbox(&mut on, label).on_hover_text(why).changed() {
+                    set = Some((k.to_string(), on));
+                }
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let fams = crate::openings::book().families();
+                egui::ComboBox::from_id_salt("focus_opening")
+                    .width(240.0)
+                    .selected_text(if self.progress.add_opening.is_empty() {
+                        "Tambah pembukaan…".to_string()
+                    } else {
+                        self.progress.add_opening.clone()
+                    })
+                    .show_ui(ui, |ui| {
+                        for (name, _, _) in fams.iter() {
+                            ui.selectable_value(&mut self.progress.add_opening, name.clone(), name);
+                        }
+                    });
+                if ui
+                    .add_enabled(
+                        !self.progress.add_opening.is_empty(),
+                        egui::Button::new("+ Tambah"),
+                    )
+                    .clicked()
+                {
+                    set = Some((format!("opening:{}", self.progress.add_opening), true));
+                    self.progress.add_opening.clear();
+                }
+            });
+            let openings: Vec<String> = self
+                .progress
+                .focus
+                .iter()
+                .filter_map(|f| f.0.strip_prefix("opening:").map(|x| x.to_string()))
+                .collect();
+            for o in openings {
+                ui.horizontal(|ui| {
+                    ui.label(format!("📖 {}", o));
+                    if ui.small_button("✕").clicked() {
+                        set = Some((format!("opening:{}", o), false));
+                    }
+                });
+            }
+        });
+        if let Some((k, on)) = set {
+            if let Some(db) = &self.db {
+                if on {
+                    db.set_focus(&k, "");
+                } else {
+                    db.remove_focus(&k);
+                }
+            }
+            self.progress.dirty = true;
+        }
+    }
+
+    fn progress_stats(&mut self, ui: &mut egui::Ui) {
+        let p = &self.progress;
+        theme::card(ui, |ui| {
+            ui.label(RichText::new("Akurasi per minggu").size(16.0).strong());
+            if p.weekly.is_empty() {
+                ui.label(
+                    RichText::new("Belum ada partai yang direview dalam 12 minggu terakhir.")
+                        .color(theme::TEXT_DIM),
+                );
+            } else {
+                let pts: PlotPoints = p
+                    .weekly
+                    .iter()
+                    .enumerate()
+                    .map(|(i, w)| [i as f64, w.2])
+                    .collect();
+                let bars: Vec<Bar> = p
+                    .weekly
+                    .iter()
+                    .enumerate()
+                    .map(|(i, w)| {
+                        Bar::new(i as f64, w.3 * 10.0)
+                            .width(0.5)
+                            .fill(Color32::from_rgb(200, 90, 70))
+                    })
+                    .collect();
+                Plot::new("weekly_acc")
+                    .height(150.0)
+                    .show_axes([false, true])
+                    .include_y(0.0)
+                    .include_y(100.0)
+                    .allow_drag(false)
+                    .allow_zoom(false)
+                    .allow_scroll(false)
+                    .show_grid(false)
+                    .show(ui, |pu| {
+                        pu.bar_chart(BarChart::new(bars).name("kesalahan serius/partai ×10"));
+                        pu.line(
+                            Line::new(pts)
+                                .color(theme::GREEN)
+                                .width(2.5_f32)
+                                .name("akurasi"),
+                        );
+                    });
+                let last = p.weekly.last().unwrap();
+                ui.label(RichText::new(format!("Minggu terakhir ({}): {} partai, akurasi {:.1}%, {:.1} kesalahan serius per partai.", last.0, last.1, last.2, last.3)).small());
+            }
+        });
+        ui.add_space(8.0);
+        theme::card(ui, |ui| {
+            let (nr, np, rows) = &p.change;
+            ui.label(RichText::new("Perubahan per kategori").size(16.0).strong());
+            ui.label(
+                RichText::new(format!(
+                    "Kesalahan per partai: {} partai terbaru vs {} sebelumnya.",
+                    nr, np
+                ))
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+            if *np == 0 {
+                ui.label(
+                    RichText::new("Butuh minimal 11 partai yang direview untuk perbandingan.")
+                        .color(theme::TEXT_DIM),
+                );
+            }
+            egui::Grid::new("cat_change")
+                .num_columns(4)
+                .striped(true)
+                .spacing([14.0, 4.0])
+                .show(ui, |ui| {
+                    for c in ALL_CATEGORIES {
+                        let Some((_, now, before)) = rows.iter().find(|r| r.0 == c.key()) else {
+                            continue;
+                        };
+                        ui.label(c.label());
+                        ui.label(format!("{:.2}", now));
+                        ui.label(if *np > 0 {
+                            RichText::new(format!("{:.2}", before)).color(theme::TEXT_DIM)
+                        } else {
+                            RichText::new("")
+                        });
+                        if *np > 0 {
+                            let d = now - before;
+                            let (t, col) = if d < -0.05 {
+                                ("▼ membaik", theme::GREEN)
+                            } else if d > 0.05 {
+                                ("▲ memburuk", Color32::from_rgb(220, 90, 70))
+                            } else {
+                                ("= tetap", theme::TEXT_DIM)
+                            };
+                            ui.label(RichText::new(t).color(col));
+                        } else {
+                            ui.label("");
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+        ui.add_space(8.0);
+        theme::card(ui, |ui| {
+            let (total, mastered, learning, fresh) = p.mastery;
+            ui.label(RichText::new("Penguasaan drill").size(16.0).strong());
+            ui.label(format!("{} posisi · {} dikuasai (benar 3× berturut) · {} sedang dipelajari · {} belum pernah benar", total, mastered, learning, fresh));
+            let t = total.max(1) as f32;
+            let (rect, _) = ui
+                .allocate_exact_size(egui::vec2(ui.available_width(), 14.0), egui::Sense::hover());
+            let w1 = rect.width() * mastered as f32 / t;
+            let w2 = rect.width() * learning as f32 / t;
+            let pnt = ui.painter();
+            pnt.rect_filled(rect, 3.0, Color32::from_rgb(70, 66, 62));
+            let mut r1 = rect;
+            r1.set_width(w1);
+            pnt.rect_filled(r1, 3.0, theme::GREEN);
+            let mut r2 = rect;
+            r2.min.x += w1;
+            r2.set_width(w2);
+            pnt.rect_filled(r2, 0.0, Color32::from_rgb(220, 180, 60));
+            if !p.activity.is_empty() {
+                let bars: Vec<Bar> = p
+                    .activity
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| {
+                        Bar::new(i as f64, a.1 as f64)
+                            .width(0.6)
+                            .fill(Color32::from_rgb(120, 120, 120))
+                    })
+                    .collect();
+                let ok: Vec<Bar> = p
+                    .activity
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| Bar::new(i as f64, a.2 as f64).width(0.6).fill(theme::GREEN))
+                    .collect();
+                Plot::new("drill_act")
+                    .height(80.0)
+                    .allow_drag(false)
+                    .allow_zoom(false)
+                    .allow_scroll(false)
+                    .show_axes([false, true])
+                    .show_grid(false)
+                    .show(ui, |pu| {
+                        pu.bar_chart(BarChart::new(bars));
+                        pu.bar_chart(BarChart::new(ok));
+                    });
+                ui.label(
+                    RichText::new("Drill 14 hari terakhir (abu-abu = dicoba, hijau = berhasil)")
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+            }
+        });
+        ui.add_space(8.0);
+        theme::card(ui, |ui| {
+            ui.label(RichText::new("Pelajaran").size(16.0).strong());
+            for c in &crate::content::content().courses {
+                let done = c
+                    .lessons
+                    .iter()
+                    .filter(|l| p.lessons.contains(&format!("{}/{}", c.id, l.id)))
+                    .count();
+                let n = c.lessons.len().max(1);
+                ui.add(
+                    egui::ProgressBar::new(done as f32 / n as f32)
+                        .text(format!("{}  {}/{}", c.title, done, n)),
+                );
+            }
+        });
+        ui.add_space(8.0);
+        theme::card(ui, |ui| {
+            ui.label(RichText::new("Pembukaanmu").size(16.0).strong());
+            if p.openings.is_empty() {
+                ui.label(RichText::new("Belum ada partai di arsip.").color(theme::TEXT_DIM));
+            }
+            egui::Grid::new("open_stats")
+                .num_columns(5)
+                .striped(true)
+                .spacing([12.0, 3.0])
+                .show(ui, |ui| {
+                    for h in ["Pembukaan", "Partai", "M-S-K", "Akurasi", "Kuis"] {
+                        ui.label(RichText::new(h).small().color(theme::TEXT_DIM));
+                    }
+                    ui.end_row();
+                    for o in p.openings.iter().take(10) {
+                        ui.add_sized([200.0, 18.0], egui::Label::new(&o.0).truncate());
+                        ui.label(o.1.to_string());
+                        ui.label(format!("{}-{}-{}", o.2, o.3, o.4));
+                        ui.label(if o.5 > 0.0 {
+                            format!("{:.0}%", o.5)
+                        } else {
+                            "–".into()
+                        });
+                        let q = p
+                            .quiz
+                            .iter()
+                            .filter(|q| q.0.starts_with(&o.0))
+                            .map(|q| q.2)
+                            .fold(None, |a: Option<f64>, x| Some(a.map_or(x, |y| y.max(x))));
+                        ui.label(
+                            q.map(|x| format!("{:.0}%", x))
+                                .unwrap_or_else(|| "–".into()),
+                        );
+                        ui.end_row();
+                    }
+                });
+        });
+    }
+
+    fn progress_training_menu(&mut self, ui: &mut egui::Ui, act: &mut Option<Act>) {
+        theme::card(ui, |ui| {
+            ui.label(RichText::new("Menu latihan").size(16.0).strong());
+            egui::Grid::new("train_menu")
+                .num_columns(2)
+                .spacing([8.0, 8.0])
+                .show(ui, |ui| {
+                    let items: [(&str, &str, fn() -> Act); 8] = [
+                        (
+                            "🔁 Drill kesalahanku",
+                            "Posisi dari partaimu, spaced repetition",
+                            || Act::Drill(None),
+                        ),
+                        (
+                            "🎯 Latih posisi di Analisis",
+                            "Mode 'Latih posisi ini' dengan petunjuk bertahap",
+                            || Act::Tab(Tab::Analysis),
+                        ),
+                        (
+                            "📖 Kuis pembukaan",
+                            "Hafalkan varian dengan alasan tiap langkah",
+                            || Act::LearnSection(Section::Openings),
+                        ),
+                        (
+                            "♞ Middlegame & endgame",
+                            "Pelajaran: kapan rokade, struktur pion, Lucena…",
+                            || Act::LearnSection(Section::Courses),
+                        ),
+                        (
+                            "♟ Main dengan pelatih",
+                            "Peringatan ancaman + petunjuk bertahap",
+                            || Act::PlayCoached,
+                        ),
+                        (
+                            "★ Review partai",
+                            "Review semua partai yang belum direview",
+                            || Act::ReviewAll,
+                        ),
+                        ("📊 Statistik", "Kategori, motif, fase, situasi", || {
+                            Act::Tab(Tab::Stats)
+                        }),
+                        ("📁 Arsip", "Buka/impor partai", || Act::Tab(Tab::Archive)),
+                    ];
+                    for (i, (t, d, f)) in items.iter().enumerate() {
+                        let r = ui
+                            .add_sized([230.0, 40.0], egui::Button::new(RichText::new(*t).strong()))
+                            .on_hover_text(*d);
+                        if r.clicked() {
+                            *act = Some(f());
+                        }
+                        if i % 2 == 1 {
+                            ui.end_row();
+                        }
+                    }
+                });
+        });
+    }
+}
+
+fn lesson_title(key: &str) -> String {
+    let cont = crate::content::content();
+    let mut parts = key.splitn(2, '/');
+    let (c, l) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    cont.courses
+        .iter()
+        .find(|x| x.id == c)
+        .and_then(|x| x.lessons.iter().find(|y| y.id == l))
+        .map(|y| y.title.clone())
+        .unwrap_or_else(|| key.to_string())
+}

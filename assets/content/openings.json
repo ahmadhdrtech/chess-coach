@@ -1,0 +1,687 @@
+{
+  "version": 1,
+  "note": "Basis pengetahuan strategi pembukaan. Setiap entri dicocokkan dengan nama pembukaan dari database Lichess lewat 'match' (potongan teks nama). Entri dengan 'match' terpanjang yang cocok dipakai. Tambahkan file JSON lain berformat sama di folder content untuk memperluas.",
+  "families": [
+    {
+      "id": "sicilian",
+      "title": "Sicilian Defense (1.e4 c5)",
+      "match": ["Sicilian Defense"],
+      "idea": "Hitam tidak meniru 1...e5, tetapi melawan petak d4 dari samping dengan pion c. Setelah 2.Nf3 dan 3.d4 cxd4 4.Nxd4, Hitam menukar pion sayap (c) dengan pion pusat (d) milik Putih. Hasilnya posisi tidak seimbang: Hitam mendapat mayoritas pion di tengah (d dan e) serta file c terbuka, Putih mendapat keunggulan perkembangan dan ruang.",
+      "structure": "Struktur khas Open Sicilian: Hitam punya pion d6/e6 (Scheveningen) atau d6/g6 (Dragon), file c setengah-terbuka untuk Benteng Hitam; Putih punya pion e4 dan file d setengah-terbuka. Pada Sveshnikov/Najdorf dengan ...e5, Hitam menerima pion d6 yang mundur (backward) dan petak d5 yang lemah demi aktivitas.",
+      "attack_white": "Sayap raja. Putih biasanya menyerang raja Hitam yang berokade pendek dengan f3, Qd2, g4-g5 (English Attack/Yugoslav Attack) dan sering berokade PANJANG agar pion g dan h bebas maju tanpa membuka rajanya sendiri. Alasan: Putih unggul ruang di sayap raja berkat pion e4 dan buah yang cepat berkembang.",
+      "attack_black": "Sayap menteri dan file c. Hitam menyerang dengan ...a6, ...b5-b4 (mengusir Kuda c3 yang menjaga e4), Benteng di c8, dan kadang korban kualitas ...Rxc3 untuk merusak struktur pion di depan raja Putih yang berokade panjang.",
+      "plans_white": [
+        "Serangan pion g4-g5 untuk mengusir Kuda f6 (penjaga raja dan penjaga d5/h7), lalu h4-h5 untuk membuka file.",
+        "Menguasai petak d5 dengan Nc3, Bg5xf6 atau Nd5 — terutama di varian dengan ...e5 di mana d5 menjadi lubang permanen.",
+        "Melawan sistem tertutup: setup Maróczy Bind (c4 + e4) membatasi pukulan ...b5 dan ...d5 Hitam."
+      ],
+      "plans_black": [
+        "Pukulan pusat ...d5: bila berhasil tanpa kehilangan materi, biasanya Hitam sudah menyamakan kedudukan.",
+        "Ekspansi ...a6, ...b5, ...Bb7 menekan e4; ...Rc8 dan ...Nc4/...Ne5 di petak kuat.",
+        "Di Dragon: Gajah g7 menekan diagonal panjang a1-h8; ...Rc8, ...Ne5-c4 dan korban kualitas di c3."
+      ],
+      "tactics": [
+        "Nd5! (korban Kuda di d5) memanfaatkan Ratu/Raja Hitam di file e atau diagonal.",
+        "Bxe6 / Nxe6 — korban di e6 saat Raja Hitam masih di tengah.",
+        "...Rxc3 korban kualitas untuk menghancurkan perisai pion raja Putih (c3/b2).",
+        "Bb5+ di varian 5...e5 memaksa Hitam membuat konsesi (blok dengan Kuda d7)."
+      ],
+      "traps": [
+        "Setelah ...e5 terlalu cepat, Ndb5 mengancam Nd6+ atau Nc7+ (garpu).",
+        "Di Pin Variation, setelah e5 Kuda f6 yang melompat ke e4/d5 bisa terkena serangan Qg4 terhadap g7."
+      ],
+      "mistakes": [
+        "Hitam rokade pendek di Yugoslav/English Attack tanpa counterplay yang cepat — serangan pion Putih datang lebih dulu.",
+        "Memainkan ...e5 tanpa menghitung Bb5+, Nf5 atau Ndb5.",
+        "Putih bermain pelan (mis. Be2, O-O tanpa rencana) sehingga Hitam bebas memainkan ...d5."
+      ],
+      "variations": [
+        {"match": "Najdorf", "note": "5...a6: fleksibel, menyiapkan ...e5 atau ...e6 dan ...b5. English Attack (6.Be3/f3/Qd2/O-O-O/g4) adalah ujian utama; 6.Bg5 membuka Poisoned Pawn (...Qb6xb2)."},
+        {"match": "Dragon", "note": "5...g6: Gajah di g7 adalah jantung permainan Hitam. Yugoslav Attack (Be3, f3, Qd2, O-O-O, Bh6) mencoba menukar Gajah itu lalu membuka file h — balapan serangan di sayap berlawanan."},
+        {"match": "Scheveningen", "note": "...e6 + ...d6: 'pagar kecil' yang kokoh menjaga d5 dan e5. Keres Attack (g4) adalah cara paling tajam melawannya."},
+        {"match": "Sveshnikov", "note": "...e5 lebih awal: Hitam menerima pion d6 mundur dan lubang d5 demi aktivitas buah dan pukulan ...f5."},
+        {"match": "Alapin", "note": "2.c3: Putih menyiapkan d4 dengan pion agar mendapat pusat penuh. Hitam menjawab ...Nf6 (menyerang e4) atau ...d5."},
+        {"match": "Smith-Morra", "note": "2.d4 cxd4 3.c3: gambit — Putih memberi pion demi perkembangan cepat dan file c/d terbuka. Hitam harus berkembang hati-hati dan mengembalikan materi bila perlu."},
+        {"match": "Rossolimo", "note": "3.Bb5: Putih ingin Bxc6 untuk membuat pion c Hitam dobel dan menghindari teori Open Sicilian."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Sicilian_Defence"]
+    },
+    {
+      "id": "french",
+      "title": "French Defense (1.e4 e6)",
+      "match": ["French Defense"],
+      "idea": "Hitam menyiapkan ...d5 yang didukung pion e6, lalu menyerang pusat Putih dari dasar rantai pion dengan ...c5. Kokoh tetapi agak sempit; masalah klasik Hitam adalah Gajah c8 yang terkurung di belakang e6/d5.",
+      "structure": "Rantai pion Putih d4-e5 (setelah e5) berhadapan dengan rantai Hitam e6-d5. Arah rantai menentukan arah serangan: rantai Putih menunjuk ke sayap raja, rantai Hitam menunjuk ke sayap menteri.",
+      "attack_white": "Sayap raja. Pion e5 merebut petak f6 dari Kuda Hitam sehingga pertahanan h7 melemah: f4-f5, Qg4, h4, dan korban Gajah klasik Bxh7+ (Greek gift).",
+      "attack_black": "Sayap menteri dan dasar rantai (d4). ...c5 hampir selalu dimainkan, diikuti ...Nc6, ...Qb6 menekan d4 dan b2; kadang ...f6 untuk menyerang ujung rantai e5.",
+      "plans_white": [
+        "Pertahankan d4 (c3, Nf3) agar rantai tetap utuh; Advance: a3 + b4 untuk ruang di sayap menteri.",
+        "Serangan sayap raja: f4-f5 atau Qg4 menekan g7 terutama setelah Gajah Hitam meninggalkan f8.",
+        "Bila Hitam menukar di d4, gunakan petak d4 untuk Kuda."
+      ],
+      "plans_black": [
+        "...c5 menyerang dasar rantai d4, lalu ...Nc6, ...Qb6, ...Nge7-f5 menambah tekanan.",
+        "...f6 untuk menyerang ujung rantai bila ...c5 saja tidak cukup.",
+        "Aktifkan Gajah 'jelek' c8: ...b6 + ...Ba6 (tukar), ...Bd7-b5, atau ...Bd7-e8-h5 setelah ...f6."
+      ],
+      "tactics": [
+        "Greek gift Bxh7+ Kxh7 Ng5+ di Classical dengan Gajah d3 dan Kuda yang bisa ke g5.",
+        "Qg4 di Winawer: menyerang g7 yang tidak lagi dijaga Gajah f8 (Poisoned Pawn: ...Qc7, Qxg7 Rg8).",
+        "Di Milner-Barry Gambit: ...Nxd4?? Nxd4 Qxd4 Bb5+ — Ratu Hitam hilang karena serangan tersingkap."
+      ],
+      "traps": [
+        "Advance: 5.f4?! melemahkan dukungan d4; ...Qb6 dan ...Nh6-f5 menghukumnya.",
+        "Classical: ...c5 terlalu cepat bisa dijawab Nb5! dengan ancaman di c7/d6."
+      ],
+      "mistakes": [
+        "Hitam membiarkan Gajah c8 pasif sepanjang partai tanpa rencana menukarnya.",
+        "Putih mempertahankan e5 tetapi kehilangan d4 — rantai tanpa dasar mudah runtuh.",
+        "Hitam lupa ...c5 dan hanya menunggu: Putih bebas menyerang di sayap raja."
+      ],
+      "variations": [
+        {"match": "Advance", "note": "3.e5: posisi tertutup; Hitam ...c5, ...Nc6, ...Qb6 menekan d4; Putih a3/b4 atau Bd3 (Milner-Barry)."},
+        {"match": "Winawer", "note": "3.Nc3 Bb4: Hitam memaku Kuda c3; Putih sering mendapat pion c dobel tetapi pasangan Gajah dan peluang di sayap raja (Qg4). Sangat tajam."},
+        {"match": "Classical", "note": "3.Nc3 Nf6: Putih memilih Bg5 atau e5 (Steinitz). Hitam harus waspada terhadap Bxh7+ dan sering memakai ...f6/...f5."},
+        {"match": "Tarrasch", "note": "3.Nd2: menghindari paku Winawer karena c3 tetap bisa mendukung d4. Lebih tenang; Hitam memilih ...c5 atau ...Nf6."},
+        {"match": "Rubinstein", "note": "3...dxe4: Hitam menyerahkan pusat demi perkembangan bebas lalu ...c5; solid dan sering remis."},
+        {"match": "Exchange", "note": "3.exd5 exd5: simetris; Putih dapat bermain c4 untuk mencari pion terisolasi Hitam."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/French_Defence"]
+    },
+    {
+      "id": "carokann",
+      "title": "Caro-Kann Defense (1.e4 c6)",
+      "match": ["Caro-Kann Defense"],
+      "idea": "...c6 menyiapkan ...d5 tanpa mengurung Gajah c8 (beda dengan French). Gajah keluar dulu ke f5/g4, baru kemudian ...e6. Harganya satu tempo, karena ...c5 nantinya butuh dua langkah.",
+      "structure": "Posisi solid dengan sedikit kelemahan. Di Classical, Hitam punya pion c6-e6 dan Gajah di g6/h7; Putih punya pion d4 dan sering ruang di sayap raja (h4-h5).",
+      "attack_white": "Sayap raja dengan ruang: h4-h5 untuk mengganggu Gajah g6, lalu rokade panjang; di Advance: g4/h4 mengejar Gajah f5; di Panov-Botvinnik: pion d4 terisolasi menjadi motor serangan sayap raja.",
+      "attack_black": "Pusat dengan ...c5 (menantang d4) dan, setelah rokade berlawanan, sayap menteri. Hitam modern lebih sering rokade pendek dan bermain aktif.",
+      "plans_white": [
+        "Classical: Ng3 mengusir Gajah f5, h4-h5 merebut ruang, Bd3 menukar Gajah aktif Hitam, lalu O-O-O.",
+        "Advance: e5 merebut ruang; Nf3, Be2, c3 atau pukulan tajam g4/h4 terhadap Gajah f5.",
+        "Exchange/Panov: struktur Carlsbad terbalik atau pion terisolasi — main untuk serangan bila d4 terisolasi."
+      ],
+      "plans_black": [
+        "Kembangkan Gajah c8 sebelum ...e6.",
+        "...c5 untuk menantang d4 setelah perkembangan selesai.",
+        "Di Advance: ...c5 dan ...Nc6 menekan d4, Gajah ke f5 lalu ...e6."
+      ],
+      "tactics": [
+        "Jebakan Smyslov: 4...Nd7 5.Qe2 Ngf6?? 6.Nd6# (mat tersumbat) — mainkan 5...Ndf6.",
+        "Dengan h4-h5, Gajah g6 bisa terkurung bila Hitam tidak menyediakan petak h7 (...h6).",
+        "Bc4 + Qh5/Qe2 menekan f7 di varian Classical bila Hitam lalai berkembang."
+      ],
+      "traps": [
+        "Apocalypse 4.Ne5: 4...Bf5? 5.Bb5+ membuat Hitam kehilangan waktu.",
+        "Smyslov trap (Nd6# di atas)."
+      ],
+      "mistakes": [
+        "Hitam memainkan ...e6 sebelum Gajah c8 keluar (berubah jadi French yang lebih buruk).",
+        "Hitam membiarkan h5 mengunci Gajah tanpa menyiapkan h7.",
+        "Putih bermain terlalu pelan sehingga Hitam bebas menyamakan kedudukan dengan ...c5."
+      ],
+      "variations": [
+        {"match": "Classical", "note": "4...Bf5: kokoh; Putih Ng3, h4-h5, Bd3, O-O-O; Hitam ...e6, ...Nd7, ...Ngf6, sering rokade panjang/pendek."},
+        {"match": "Advance", "note": "3.e5: Putih merebut ruang; Hitam ...Bf5, ...e6, ...c5. Garis tajam: Bayonet (4.g4) dan Tal (4.h4)."},
+        {"match": "Panov", "note": "4.c4 (Panov-Botvinnik): posisi pion d4 terisolasi untuk Putih — aktif dan menyerang."},
+        {"match": "Exchange", "note": "3.exd5 cxd5: struktur Carlsbad terbalik; Putih bisa memakai serangan minoritas terbalik atau main sayap raja."},
+        {"match": "Karpov", "note": "4...Nd7: menyiapkan ...Ngf6 untuk menukar Kuda tanpa merusak struktur. Awas Nd6# jebakan."},
+        {"match": "Fantasy", "note": "3.f3: tajam; ...e6 dianggap paling solid, ...dxe4 4.fxe4 e5 berisiko."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Caro%E2%80%93Kann_Defence"]
+    },
+    {
+      "id": "ruylopez",
+      "title": "Ruy Lopez / Spanish (1.e4 e5 2.Nf3 Nc6 3.Bb5)",
+      "match": ["Ruy Lopez"],
+      "idea": "Bb5 menyerang Kuda c6 — buah yang menjaga e5. Ancamannya pelan (bukan langsung), tetapi tekanan ke e5 dan paku potensial terhadap Raja bertahan lama. Tidak seperti Bc4, Gajah di b5 tidak bisa diusir dengan ...d5.",
+      "structure": "Closed Ruy Lopez: pion Putih c3-d4-e4 melawan pion Hitam c7/c5-d6-e5. Pusat tegang lama; sering ditutup dengan d5 lalu permainan berpindah ke sayap.",
+      "attack_white": "Sayap raja (Kuda b1-d2-f1-g3 menuju f5/h5, tekanan di f5) dan tuas a4 di sayap menteri untuk membongkar pion b5 Hitam.",
+      "attack_black": "Sayap menteri: ...b5, ...c5, ...Na5-c4 (Chigorin); atau langsung sayap raja dengan gambit Marshall ...d5.",
+      "plans_white": [
+        "c3 + d4 membangun pusat; h3 mencegah ...Bg4 yang memaku Kuda f3.",
+        "Manuver Nbd2-f1-g3 memperkuat e4 dan menyiapkan Nf5.",
+        "Tuas a4 menekan pion b5 dan membuka file a untuk Benteng."
+      ],
+      "plans_black": [
+        "...a6 + ...b5 memaksa Gajah memilih (mundur atau tukar), kemudian ...Na5 mengusir Gajah dari diagonal a2-g8.",
+        "...c5 untuk ruang di sayap menteri; ...Bb7 menekan e4 (Zaitsev).",
+        "Marshall: ...d5 mengorbankan pion untuk serangan cepat ke raja Putih."
+      ],
+      "tactics": [
+        "Garpu Nxe5 + ...Qd4 di awal (sebelum rokade) memenangkan kembali pion e4.",
+        "Jebakan Bahtera Nuh (Noah's Ark): ...a6, ...b5, ...c5-c4 mengurung Gajah b3.",
+        "Jebakan Tarrasch di Open Defense: 11...Qd7?? kalah karena taktik Kuda."
+      ],
+      "traps": [
+        "Noah's Ark: Putih yang menangkap pion d4 dengan Kuda bisa kehilangan Gajah b3 setelah ...c5-c4.",
+        "Mortimer/fork trick: ...Nxe4 diikuti ...d5 memenangkan kembali buah dengan garpu pion."
+      ],
+      "mistakes": [
+        "Putih bermain d4 terlalu cepat tanpa c3 sehingga pusat bisa dibongkar.",
+        "Hitam lupa bahwa ancaman Bxc6 + Nxe5 menjadi nyata setelah Putih rokade dan Re1.",
+        "Menukar di b5/c6 tanpa alasan sehingga memberi lawan pasangan Gajah gratis."
+      ],
+      "variations": [
+        {"match": "Closed", "note": "...Be7, ...b5, ...d6, ...O-O: perang manuver panjang. Garis utama: 6.Re1 b5 7.Bb3 d6 8.c3 O-O 9.h3."},
+        {"match": "Berlin", "note": "3...Nf6: sangat solid; endgame Berlin (setelah Qxd8+) memberi Putih mayoritas di sayap raja dan Hitam pasangan Gajah."},
+        {"match": "Marshall", "note": "...d5 gambit: Hitam mengorbankan pion untuk serangan langsung ke raja Putih; banyak pemain Putih menghindarinya dengan anti-Marshall (a4, d4/h3)."},
+        {"match": "Open", "note": "5...Nxe4: tajam, posisi tidak seimbang dengan banyak taktik."},
+        {"match": "Exchange", "note": "4.Bxc6: merusak struktur pion Hitam (pion c dobel) dengan memberi pasangan Gajah; Putih bermain untuk endgame mayoritas 4 lawan 3."},
+        {"match": "Schliemann", "note": "3...f5: gambit tajam di sayap raja, berisiko secara posisional."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Ruy_Lopez"]
+    },
+    {
+      "id": "italian",
+      "title": "Italian Game (1.e4 e5 2.Nf3 Nc6 3.Bc4)",
+      "match": ["Italian Game"],
+      "idea": "Gajah di c4 membidik f7 — petak terlemah Hitam di awal karena hanya dijaga Raja. Dua filosofi: d4 cepat (Giuoco Piano terbuka) atau pembangunan pelan c3+d3 (Giuoco Pianissimo) dengan manuver ala Ruy Lopez.",
+      "structure": "Pianissimo: pion Putih c3-d3-e4 melawan d6-e5 Hitam — pusat tertutup sebagian, permainan manuver. Bila d4 + cxd4, Putih mendapat pusat pion e4-d4 yang harus dipertahankan.",
+      "attack_white": "Sayap raja (tekanan f7, manuver Nbd2-f1-g3, Ng5 di saat tepat) dan tuas a4/b4 di sayap menteri.",
+      "attack_black": "Pusat dengan ...d5 setelah rokade; tukar Gajah c4 yang kuat dengan ...Na5 atau ...Be6; di Two Knights, ...Na5/...d5 aktif.",
+      "plans_white": [
+        "Giuoco Piano: c3 menyiapkan d4 untuk merebut pusat; setelah 5.d4 exd4 6.cxd4 Hitam harus menjawab 6...Bb4+.",
+        "Pianissimo: d3, O-O, Re1, a4 (mengamankan Gajah), Nbd2-f1-g3, h3 — lalu d4 di saat tepat.",
+        "Tekanan ke f7 dengan Ng5 bila Hitam belum rokade dan petak f7 kurang dijaga."
+      ],
+      "plans_black": [
+        "...d6 + ...a6/...a5 lalu rokade dan siapkan ...d5.",
+        "Kembangkan dengan ...Bc5 atau ...Nf6; tukar Gajah c4 dengan ...Be6/...Na5.",
+        "Di Two Knights setelah 4.Ng5 d5 5.exd5: 5...Na5 (mengorbankan pion demi aktivitas) lebih aman dari 5...Nxd5."
+      ],
+      "tactics": [
+        "Fried Liver: 4.Ng5 d5 5.exd5 Nxd5? 6.Nxf7! Kxf7 7.Qf3+ — Raja Hitam ditarik keluar.",
+        "Jebakan Blackburne Shilling: 3...Nd4 4.Nxe5? Qg5! menyerang e5 dan g2 sekaligus.",
+        "Mat Légal: Kuda f3 dan Gajah c4 mengorbankan Ratu bila Hitam memaku dengan ...Bg4 tanpa berpikir."
+      ],
+      "traps": [
+        "Blackburne Shilling (3...Nd4): jawaban yang benar adalah 4.Nxd4 exd4 5.c3, bukan 4.Nxe5.",
+        "3...Qf6?! dihukum dengan 4.Nc3 Nge7 5.Nb5."
+      ],
+      "mistakes": [
+        "Hitam rokade di situasi 'Giuoco Piano terbuka' tanpa menangani serangan pion di pusat (lihat pelajaran 'Kapan rokade').",
+        "Putih memainkan Ng5 terlalu dini tanpa dukungan, membuang tempo setelah ...h6.",
+        "Membiarkan Gajah c4 ditukar Kuda di a5 tanpa kompensasi."
+      ],
+      "variations": [
+        {"match": "Giuoco Piano", "note": "3...Bc5: Putih memilih c3 + d4 (terbuka) atau c3 + d3 (Pianissimo)."},
+        {"match": "Two Knights Defense", "note": "3...Nf6: menyerang e4; 4.Ng5 (serangan f7) memunculkan Fried Liver/Traxler, 4.d4 membuka permainan, 4.d3 lebih tenang."},
+        {"match": "Evans Gambit", "note": "4.b4: Putih memberi pion b untuk tempo c3 + d4 dan pusat besar. Hitam: 4...Bxb4 5.c3 Ba5 atau 5...Be7."},
+        {"match": "Traxler", "note": "4.Ng5 Bc5!?: korban balik tajam ...Bxf2+ — sangat taktis."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Italian_Game", "https://en.wikipedia.org/wiki/Two_Knights_Defense"]
+    },
+    {
+      "id": "scotch",
+      "title": "Scotch Game (1.e4 e5 2.Nf3 Nc6 3.d4)",
+      "match": ["Scotch Game"],
+      "idea": "Putih langsung membuka pusat dengan 3.d4. Setelah 3...exd4 4.Nxd4, Putih punya Kuda sentral dan ruang; Hitam harus bermain aktif untuk menekan Kuda d4 dan pion e4.",
+      "structure": "Setelah 5.Nxc6 bxc6 (Mieses), Hitam mendapat pion c dobel tetapi file b terbuka dan pusat pion (c6-d5). Putih sering mendorong e5 dan c4.",
+      "attack_white": "Pusat (e5, c4) dan sayap raja (tekanan f7 di gambit), memanfaatkan ruang.",
+      "attack_black": "Tekanan ke d4 dan e4: ...Bc5, ...Qf6, ...Nf6, lalu ...d5; di Mieses, file b terbuka.",
+      "plans_white": [
+        "Classical 4...Bc5: Be3 + c3 menjaga Kuda d4, lalu Bc4 dan O-O.",
+        "Mieses 4...Nf6 5.Nxc6 bxc6 6.e5: dorong e5, Qe2, c4 untuk mengusir Kuda d5."
+      ],
+      "plans_black": [
+        "4...Bc5 dan ...Qf6 menekan d4/f2.",
+        "4...Nf6 menyerang e4; setelah ...d5, struktur pion pusat Hitam aktif."
+      ],
+      "tactics": [
+        "Classical: 5...Nf6?? kalah buah karena 6.Nxc6 lalu 7.Bxc5.",
+        "Varian ...Qh4: Nb5 mengancam Nxc7+ (garpu Raja dan Benteng)."
+      ],
+      "traps": ["Di Gambit Scotch/Göring, Hitam harus mewaspadai Bxf7+ dan serbuan Ratu."],
+      "mistakes": ["Hitam pasif sehingga Kuda d4 Putih dominan.", "Putih lupa menjaga Kuda d4 dari ...Bc5/...Qf6."],
+      "variations": [
+        {"match": "Classical", "note": "4...Bc5 5.Be3 Qf6 6.c3 Nge7 7.Bc4: seimbang, dengan permainan buah."},
+        {"match": "Mieses", "note": "4...Nf6 5.Nxc6 bxc6 6.e5 Qe7 7.Qe2 Nd5 8.c4: garis paling menguji."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Scotch_Game"]
+    },
+    {
+      "id": "petrov",
+      "title": "Petrov's Defense (1.e4 e5 2.Nf3 Nf6)",
+      "match": ["Petrov's Defense", "Russian Game"],
+      "idea": "Hitam membalas serangan dengan serangan (menyerang e4) alih-alih menjaga e5. Simetris dan sangat kokoh; target Hitam adalah menyamakan kedudukan lalu menang dari kesalahan kecil.",
+      "structure": "Sering simetris: pion d dan e saling berhadapan, Kuda Hitam di e4 menjadi buah kunci yang dicoba diusir Putih (d4/c4/Re1).",
+      "attack_white": "Ambil inisiatif: usir Kuda e4 (d4, c4, Re1); atau Nc3 + O-O-O untuk serangan sayap raja (5.Nc3).",
+      "attack_black": "Pertahankan Kuda di e4 selama mungkin, tukar buah, dan cari aktivitas di pusat.",
+      "plans_white": ["5.d4 lalu Bd3, O-O, c4 untuk menggoyang Kuda e4.", "5.Nc3: tukar Kuda, terima pion c dobel, rokade panjang dan serang."],
+      "plans_black": ["...d5, ...Be7, ...O-O, ...Nc6; bila Kuda e4 diusir, kembali ke f6 atau d6.", "Tukar buah untuk mengurangi inisiatif Putih."],
+      "tactics": [
+        "3...Nxe4? (Damiano) adalah kesalahan: 4.Qe2! dan 4...Nf6?? kalah Ratu karena 5.Nc6+ (serangan tersingkap).",
+        "5.Nc3 Bf5? kalah buah karena 6.Qe2! memaku Kuda e4 ke Raja di file e."
+      ],
+      "traps": ["Damiano 3...Nxe4? — yang benar 3...d6 dulu untuk mengusir Kuda e5."],
+      "mistakes": ["Hitam lupa 3...d6 sebelum mengambil e4.", "Putih bermain terlalu simetris sehingga tidak punya keunggulan."],
+      "variations": [
+        {"match": "Classical", "note": "3.Nxe5 d6 4.Nf3 Nxe4 5.d4: garis utama, Putih menekan Kuda e4."},
+        {"match": "Steinitz", "note": "3.d4: membuka pusat langsung; 3...Nxe4 4.Bd3 d5 5.Nxe5 Nd7."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Petrov%27s_Defence"]
+    },
+    {
+      "id": "philidor",
+      "title": "Philidor Defense (1.e4 e5 2.Nf3 d6)",
+      "match": ["Philidor Defense"],
+      "idea": "...d6 menjaga e5 dengan pion: sederhana dan kokoh tetapi pasif (Gajah f8 sempit). Populer di blitz.",
+      "structure": "Hanham: Hitam pion c6-d6-e5 dengan ...Nd7, ...Be7 — benteng kecil di pusat. Bila Hitam menukar ...exd4, Putih unggul ruang.",
+      "attack_white": "Pusat dan f7: d4 cepat, Bc4 menekan f7, ruang di pusat.",
+      "attack_black": "Bertahan di pusat lalu ...b5/...a5 di sayap menteri atau ...exd4 + ...Re8 menekan e4.",
+      "plans_white": ["d4 + Nc3 + Bc4; tekan f7 sebelum Hitam rokade.", "Gunakan ruang: a4, h3, Re1 lalu tekan pusat."],
+      "plans_black": ["Hanham: ...Nd7, ...Be7, ...c6, ...O-O.", "Antoshin: ...exd4, ...Nf6, ...Be7, ...O-O, ...Re8, ...Bf8."],
+      "tactics": ["Mat Légal: Bc4 + Nxe5 mengorbankan Ratu bila Hitam memaku dengan ...Bg4 secara ceroboh.", "Bxf7+ dan Ng5 bila f7 lemah."],
+      "traps": ["3...Bg4? dianggap kurang karena 4.dxe5 memenangkan materi atau inisiatif."],
+      "mistakes": ["Hitam terlalu pasif tanpa pukulan balik.", "Hitam memaku ...Bg4 sebelum menghitung Nxe5."],
+      "variations": [
+        {"match": "Hanham", "note": "...Nd7, ...Be7, ...c6: menjaga e5 dengan rantai buah."},
+        {"match": "Antoshin", "note": "...exd4 lalu ...Nf6, ...Be7: Hitam menyerahkan pusat demi perkembangan sehat."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Philidor_Defence"]
+    },
+    {
+      "id": "scandinavian",
+      "title": "Scandinavian Defense (1.e4 d5)",
+      "match": ["Scandinavian Defense"],
+      "idea": "Hitam langsung menantang e4. Setelah 2.exd5 Qxd5 3.Nc3, Ratu harus pindah lagi (kehilangan tempo), tetapi Hitam mendapat struktur kokoh mirip Caro-Kann dengan perkembangan sederhana.",
+      "structure": "Setelah ...c6, ...Bf5/...Bg4, ...e6: struktur seperti Caro-Kann, tanpa pion d Hitam di pusat; Putih punya pion d4 dan keunggulan perkembangan.",
+      "attack_white": "Manfaatkan tempo: Nc3 mengusir Ratu, d4, Nf3, Bc4/Bd2, Ne5 di petak kuat; kadang serangan sayap raja.",
+      "attack_black": "Bertahan solid, selesaikan perkembangan, lalu ...c5 atau ...Nbd7-e5/...Nd5 untuk aktivitas.",
+      "plans_white": ["Kejar Ratu dengan tempo (Nc3, Bd2 + Nd5 ide, Nb5).", "Petak e5 untuk Kuda; Qe2 + O-O-O dalam varian tajam."],
+      "plans_black": ["3...Qa5 lalu ...c6, ...Nf6, ...Bf5, ...e6 (garis utama).", "3...Qd6 modern; 2...Nf6 menghindari kehilangan tempo Ratu."],
+      "tactics": ["Bd2 + Nd5 serangan tersingkap ke Ratu a5.", "Nb5 mengincar c7 bila Ratu di d6/d8."],
+      "traps": ["3...Qe6+?! terlihat menang pion tetapi memberi Putih perkembangan besar."],
+      "mistakes": ["Hitam memindahkan Ratu berkali-kali.", "Putih tidak memanfaatkan tempo dan membiarkan Hitam berkembang nyaman."],
+      "variations": [
+        {"match": "Main Line", "note": "3...Qa5: Ratu aman, menekan diagonal ke e1."},
+        {"match": "Modern", "note": "2...Nf6: Hitam merebut kembali d5 dengan Kuda; 3.d4 Nxd5 4.c4 mengusir Kuda."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Scandinavian_Defense"]
+    },
+    {
+      "id": "pirc",
+      "title": "Pirc Defense (1.e4 d6 2.d4 Nf6 3.Nc3 g6)",
+      "match": ["Pirc Defense"],
+      "idea": "Hipermodern: Hitam membiarkan Putih menguasai pusat dengan pion lalu menyerangnya dari samping (Gajah g7, ...c5, ...e5, ...b5).",
+      "structure": "Pion Putih e4-d4 (+f4 di Austrian) melawan pion Hitam d6-g6; Gajah g7 menekan diagonal panjang.",
+      "attack_white": "Sayap raja dan pusat: Austrian (f4, e5), serangan 150 (Be3, Qd2, Bh6 untuk menukar Gajah g7, lalu h4-h5).",
+      "attack_black": "Pusat dengan ...e5/...c5 dan sayap menteri dengan ...b5-b4/...a5 terhadap raja Putih yang berokade panjang.",
+      "plans_white": ["Be3 + Qd2 + Bh6 untuk menukar Gajah g7 lalu h4-h5.", "Austrian: f4 dan e5 untuk mengusir Kuda f6."],
+      "plans_black": ["...c6 + ...b5 di sayap menteri.", "...e5 atau ...c5 tepat waktu untuk menantang pusat sebelum Putih terlalu kuat."],
+      "tactics": ["...Ng4 menyerang Gajah e3.", "e5-e6 korban pion di Austrian untuk mengganggu struktur Hitam."],
+      "traps": [],
+      "mistakes": ["Hitam terlalu lama menunggu tanpa pukulan pusat.", "Putih mendorong pion terlalu jauh tanpa perkembangan (pusat jadi sasaran)."],
+      "variations": [
+        {"match": "Austrian", "note": "4.f4: pusat besar d4-e4-f4; Hitam biasanya menjawab ...c5 atau ...e5."},
+        {"match": "Classical", "note": "4.Nf3 + Be2 + O-O: pusat tertahan tanpa f4."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Pirc_Defence"]
+    },
+    {
+      "id": "modern",
+      "title": "Modern Defense (1.e4 g6)",
+      "match": ["Modern Defense"],
+      "idea": "Mirip Pirc tetapi lebih fleksibel: Gajah g7 keluar dulu, Kuda f6 ditunda sehingga ...c6/...d5 atau ...c5 tetap terbuka.",
+      "structure": "Pion Hitam d6/g6 (atau c6/d6/g6), Gajah g7 menekan d4.",
+      "attack_white": "Pusat besar dan sayap raja: Be3 + Qd2 + Bh6, h4-h5.",
+      "attack_black": "...c6/...b5 atau ...c5 menyerang d4; ...e5 menantang pusat.",
+      "plans_white": ["Bangun pusat d4-e4 (kadang f4/c4), tukar Gajah g7 dengan Bh6."],
+      "plans_black": ["Serang pusat dari sayap dengan ...c5 atau ...e5; ...b5 ekspansi."],
+      "tactics": ["Diagonal a1-h8: bila d4 lemah, ...Bxd4 atau ...cxd4 memenangkan materi."],
+      "traps": [],
+      "mistakes": ["Hitam lupa melawan pusat sehingga sempit tanpa counterplay."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Modern_Defense"]
+    },
+    {
+      "id": "alekhine",
+      "title": "Alekhine Defense (1.e4 Nf6)",
+      "match": ["Alekhine Defense"],
+      "idea": "Provokasi hipermodern: Kuda diserang berkali-kali agar Putih mendorong pion terlalu jauh, lalu pusat yang besar itu diserang (...d6, ...Bg4, ...c5, ...g6).",
+      "structure": "Pion Putih e5-d4 (dan c4/f4 di Four Pawns) melawan Kuda Hitam di b6/d5 dan pion d6.",
+      "attack_white": "Ruang di pusat; di Four Pawns: pusat besar untuk mendesak, tetapi harus menyelesaikan perkembangan.",
+      "attack_black": "Pusat Putih: ...dxe5, ...Nc6, ...Bg4 menekan d4; ...c5 atau ...f6 untuk merobek.",
+      "plans_white": ["Modern 4.Nf3: perkembangan sehat dengan pusat e5-d4.", "Four Pawns: c4 + f4 untuk ruang maksimal, lalu perkembangan cepat."],
+      "plans_black": ["...d6, ...Bg4 (memaku Kuda penjaga d4), ...e6, ...Be7, ...O-O lalu ...c5/...f6."],
+      "tactics": ["Bxf7+ di Balogh: 4...dxe5 5.dxe5 Nb6?? 6.Bxf7+."],
+      "traps": ["Balogh 4.Bc4: hati-hati dengan Bxf7+ setelah Kuda pergi dari d5."],
+      "mistakes": ["Putih mendorong pion tanpa perkembangan sehingga pusat runtuh.", "Hitam pasif sehingga ruang Putih menang."],
+      "variations": [
+        {"match": "Four Pawns", "note": "4.c4 Nb6 5.f4: paling ambisius; Hitam ...dxe5, ...Nc6, ...Bf5/...Be7 menyerang pusat."},
+        {"match": "Exchange", "note": "5.exd6: Hitam memilih ...exd6 (solid) atau ...cxd6 (tajam)."},
+        {"match": "Modern", "note": "4.Nf3: paling umum; Hitam ...Bg4, ...g6, ...dxe5 atau ...c6."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Alekhine%27s_Defence"]
+    },
+    {
+      "id": "kingsgambit",
+      "title": "King's Gambit (1.e4 e5 2.f4)",
+      "match": ["King's Gambit"],
+      "idea": "Putih memberi pion f untuk menarik pion e5 dari pusat, membuka file f dan diagonal ke f7 (dijaga Raja saja). Harganya: raja Putih sendiri ikut terbuka.",
+      "structure": "Accepted: pion Hitam di f4 (kadang dijaga ...g5); Putih memiliki pusat d4-e4 dan file f.",
+      "attack_white": "Sayap raja dan f7: file f, Bc4, kadang korban buah (Muzio, Kieseritzky) demi serangan.",
+      "attack_black": "Pertahankan pion dengan ...g5 atau kembalikan dengan ...d5 untuk perkembangan cepat; serangan balik ...Qh4+ bila raja Putih terbuka.",
+      "plans_white": ["3.Nf3 mencegah ...Qh4+; lalu d4, Bc4, O-O, tekan f7.", "h4 (Kieseritzky) untuk merusak rantai ...g5."],
+      "plans_black": ["Accepted: ...g5 + ...Bg7 (menahan pion) atau ...d5 (mengembalikan pion).", "Declined: ...Bc5 menghalangi Putih rokade; Falkbeer ...d5."],
+      "tactics": ["3.fxe5?? Qh4+ — Hitam memenangkan materi (Raja Putih tidak bisa menutup dengan g3 tanpa rugi).", "Bc5 di Declined mengikat petak g1 sehingga rokade Putih tertunda."],
+      "traps": ["2...Bc5 3.fxe5?? Qh4+ 4.g3 Qxe4+ memenangkan Benteng h1."],
+      "mistakes": ["Putih menyerang tanpa memperhatikan keselamatan rajanya sendiri.", "Hitam rakus menahan pion tetapi tertinggal perkembangan."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/King%27s_Gambit"]
+    },
+    {
+      "id": "vienna",
+      "title": "Vienna Game (1.e4 e5 2.Nc3)",
+      "match": ["Vienna Game"],
+      "idea": "Kuda menteri keluar dulu, Nf3 ditunda agar f4 (King's Gambit tertunda) tetap mungkin; atau versi tenang dengan Bc4/g3.",
+      "structure": "Fleksibel; setelah f4 permainan terbuka dan tajam, setelah g3/Bg2 lebih posisional.",
+      "attack_white": "Sayap raja dengan f4 dan file f; Bc4 menekan f7.",
+      "attack_black": "Pusat dengan ...d5 (pukulan pembebas) atau ...Bc5/...Nc6 aktif.",
+      "plans_white": ["Vienna Gambit 3.f4: ruang dan file f.", "3.Bc4 atau 3.g3: perkembangan tenang."],
+      "plans_black": ["2...Nf6 lalu ...d5 menjawab f4.", "2...Nc6 dan ...Bc5 untuk perkembangan cepat."],
+      "tactics": ["Frankenstein-Dracula: 3.Bc4 Nxe4 4.Qh5 dengan permainan liar.", "3.Bc4 Bc5 4.Qg4 Qf6?? 5.Nd5!"],
+      "traps": ["2...Nf6 3.f4 exf4?! 4.e5 mengusir Kuda."],
+      "mistakes": ["Hitam lupa pukulan ...d5 dan membiarkan Putih mendapat pusat dengan f4."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Vienna_Game"]
+    },
+    {
+      "id": "fourknights",
+      "title": "Four Knights Game (1.e4 e5 2.Nf3 Nc6 3.Nc3 Nf6)",
+      "match": ["Four Knights Game"],
+      "idea": "Kembangkan Kuda dulu lalu Gajah. Simetris dan sering tenang, tetapi pihak yang pertama 'keluar' dari simetri dengan tepat mendapat inisiatif.",
+      "structure": "Simetris; di Scotch Four Knights pusat terbuka, di Spanish Four Knights mirip Ruy Lopez ganda.",
+      "attack_white": "Pusat dengan d4 atau paku Bg5.",
+      "attack_black": "...Nd4 (Rubinstein), ...Bxc3 merusak pion, atau ...d5.",
+      "plans_white": ["4.Bb5 (Spanish) atau 4.d4 (Scotch)."],
+      "plans_black": ["4...Bb4 (Double Spanish) atau 4...Nd4 (Rubinstein)."],
+      "tactics": ["Di simetri Spanish, 7.Bg5 Bg4? bisa kalah buah karena Bxf6 dan Nd5."],
+      "traps": ["Halloween Gambit 4.Nxe5?!: korban Kuda spekulatif."],
+      "mistakes": ["Meniru langkah lawan terus-menerus tanpa menghitung paku/taktik."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Four_Knights_Game"]
+    },
+    {
+      "id": "qgd",
+      "title": "Queen's Gambit Declined (1.d4 d5 2.c4 e6)",
+      "match": ["Queen's Gambit Declined"],
+      "idea": "Hitam menolak gambit dan menjaga d5 dengan pion e6: sangat kokoh. Harganya: Gajah c8 terkurung sehingga Hitam perlu pukulan pembebas ...c5 atau ...e5, atau fianchetto ...b6/...Bb7.",
+      "structure": "Exchange (cxd5 exd5): struktur Carlsbad — Putih mayoritas di pusat, Hitam mayoritas di sayap menteri, file e terbuka untuk Hitam, file c setengah-terbuka untuk Putih.",
+      "attack_white": "Di Carlsbad: serangan minoritas b4-b5 (dua pion melawan tiga) untuk menciptakan pion c6 lemah; atau sentral f3 + e4. Di Orthodox: tekanan dan serangan sayap raja.",
+      "attack_black": "Pukulan ...c5 (paling penting) atau ...e5; di Carlsbad: permainan sayap raja dengan Kuda ke e4 dan pion f.",
+      "plans_white": [
+        "Bg5 memaku Kuda f6 (penjaga d5), Rc1 menekan file c, Bd3 dan rokade.",
+        "Exchange: Rb1 + b4-b5 lalu bxc6 untuk membuat pion lemah (serangan minoritas).",
+        "Alternatif sentral: Nge2, f3, e4."
+      ],
+      "plans_black": [
+        "Tartakower (...h6, ...b6, ...Bb7): mengembangkan Gajah c8 ke diagonal panjang.",
+        "Lasker (...h6, ...Ne4): tukar dua pasang buah ringan untuk melepas tekanan.",
+        "...dxc4 hanya setelah Putih membuang tempo dengan Bd3, lalu ...c5."
+      ],
+      "tactics": [
+        "Jebakan Gajah (Elephant Trap): setelah 4...Nbd7, 5.cxd5 exd5 6.Nxd5?? Nxd5! 7.Bxd8 Bb4+ — Hitam memenangkan buah.",
+        "Cambridge Springs: ...Qa5 + ...Bb4 memaku Kuda c3; 9.Bd3? ...dxc4 dengan ancaman ...Qxg5.",
+        "Exchange dengan 5.Bg5: ancaman Bxf6 Qxf6 Nxd5 memenangkan pion."
+      ],
+      "traps": ["Elephant Trap (di atas)."],
+      "mistakes": ["Hitam lupa membebaskan Gajah c8 dan bermain pasif.", "Putih menukar di d5 terlalu cepat sehingga Gajah c8 Hitam bebas."],
+      "variations": [
+        {"match": "Orthodox", "note": "Klasik: ...Nbd7, ...c6 — kokoh tetapi sempit."},
+        {"match": "Tartakower", "note": "...h6, ...b6: salah satu setup Hitam paling kokoh."},
+        {"match": "Lasker", "note": "...h6, ...Ne4: menyederhanakan dengan menukar buah."},
+        {"match": "Exchange", "note": "cxd5 exd5: struktur Carlsbad; Putih memilih serangan minoritas atau e4 sentral."},
+        {"match": "Ragozin", "note": "...Bb4 di Three Knights: campuran QGD dan Nimzo-Indian."},
+        {"match": "Tarrasch", "note": "3...c5: Hitam menerima pion d terisolasi demi buah aktif."},
+        {"match": "Cambridge Springs", "note": "...Qa5: memaku Kuda c3 dan menekan diagonal a5-e1."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Queen%27s_Gambit_Declined", "https://en.wikipedia.org/wiki/Minority_attack"]
+    },
+    {
+      "id": "qga",
+      "title": "Queen's Gambit Accepted (1.d4 d5 2.c4 dxc4)",
+      "match": ["Queen's Gambit Accepted"],
+      "idea": "Hitam mengambil pion c4 bukan untuk menahannya, tetapi untuk memakai waktu yang dihabiskan Putih merebutnya kembali guna menyerang pusat dengan ...c5.",
+      "structure": "Setelah ...c5 dan cxd4 exd4, Putih sering mendapat pion d4 terisolasi (IQP) — aktif di middlegame, lemah di endgame.",
+      "attack_white": "Pusat dan sayap raja: e4 (Central Variation) atau IQP dengan pukulan d4-d5 dan serangan buah ke raja.",
+      "attack_black": "Pion d4 Putih: ...c5, ...cxd4; ...a6/...b5 mengganggu Gajah c4.",
+      "plans_white": ["e3 + Bxc4 lalu O-O, Qe2, Rd1, d5 pada saat tepat.", "3.e4: pusat penuh segera."],
+      "plans_black": ["...Nf6, ...e6, ...c5, ...a6, ...b5, ...Bb7."],
+      "tactics": ["Menahan pion dengan 3...b5? lemah: 4.a4 c6 5.axb5 cxb5?? 6.Qf3! menyerang Benteng a8 lewat diagonal panjang."],
+      "traps": ["Jebakan diagonal a8-h1 (Qf3) di atas."],
+      "mistakes": ["Hitam rakus menahan pion c4.", "Putih dengan IQP bermain pasif dan menukar buah — IQP jadi beban di endgame."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Queen%27s_Gambit_Accepted"]
+    },
+    {
+      "id": "slav",
+      "title": "Slav Defense (1.d4 d5 2.c4 c6)",
+      "match": ["Slav Defense"],
+      "idea": "...c6 menjaga d5 tanpa mengurung Gajah c8 (beda dengan QGD). Bila nanti ...dxc4, pion c6 mendukung ...b5.",
+      "structure": "Hitam pion c6-d5 (+e6 setelah Gajah keluar), Gajah di f5/g4. Putih berusaha bermain e4.",
+      "attack_white": "Pusat: e4 adalah pukulan kunci; a4 mencegah ...b5.",
+      "attack_black": "...dxc4 + ...b5 di sayap menteri, atau pukulan ...e5/...c5 di pusat.",
+      "plans_white": ["Czech: a4 + e3 + Bxc4; Krause 6.Ne5 dengan f3 dan e4.", "Nh4 untuk merebut pasangan Gajah dari Gajah f5."],
+      "plans_black": ["4...dxc4 5.a4 Bf5: Gajah keluar sebelum Putih bermain e4.", "Chebanenko 4...a6: menyiapkan ...b5 tanpa komitmen."],
+      "tactics": ["3...Bf5? kalah pion b setelah 4.cxd5 cxd5 5.Qb3 (kecuali 5...Bc8)."],
+      "traps": ["Qb3 menyerang b7 yang ditinggalkan Gajah c8."],
+      "mistakes": ["Hitam mengeluarkan Gajah tanpa memperhatikan Qb3.", "Putih membiarkan Hitam mendapat ...e5 gratis."],
+      "variations": [
+        {"match": "Czech", "note": "5.a4 Bf5: garis utama klasik."},
+        {"match": "Chebanenko", "note": "4...a6: fleksibel, menyiapkan ...b5."},
+        {"match": "Exchange", "note": "3.cxd5 cxd5: simetris, file c terbuka."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Slav_Defense"]
+    },
+    {
+      "id": "semislav",
+      "title": "Semi-Slav Defense (...c6 + ...e6)",
+      "match": ["Semi-Slav Defense"],
+      "idea": "Gabungan Slav dan QGD: ...c6 dan ...e6 bersama. Sangat kaya: dari Meran yang strategis sampai Botvinnik dan Anti-Moscow yang sangat tajam.",
+      "structure": "Segitiga pion c6-d5-e6; setelah ...dxc4 + ...b5 (Meran) Hitam mendapat ruang di sayap menteri dan Putih pusat.",
+      "attack_white": "Pusat (e4, d5) dan sayap raja (h4, Ne5, korban di f7/e6).",
+      "attack_black": "Sayap menteri (...b5-b4) dan pukulan ...c5/...e5.",
+      "plans_white": ["e4 untuk ruang pusat; Bd3 + O-O.", "Botvinnik: 5.Bg5 dxc4 6.e4 b5 — korban buah demi serangan."],
+      "plans_black": ["Meran: ...dxc4, ...b5, ...a6/...Bb7, ...c5.", "Moscow: ...h6 dan pasangan Gajah."],
+      "tactics": ["Bxh2+ dan korban Kuda di b5/f7 sering muncul."],
+      "traps": [],
+      "mistakes": ["Masuk Botvinnik tanpa persiapan — terlalu tajam untuk diimprovisasi."],
+      "variations": [
+        {"match": "Meran", "note": "6.Bd3 dxc4 7.Bxc4 b5: ruang sayap menteri untuk Hitam."},
+        {"match": "Botvinnik", "note": "5.Bg5 dxc4 6.e4 b5: salah satu garis paling tajam dalam catur."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Semi-Slav_Defense"]
+    },
+    {
+      "id": "catalan",
+      "title": "Catalan Opening (d4 + c4 + g3)",
+      "match": ["Catalan Opening"],
+      "idea": "Gabungan Queen's Gambit dan Réti: Gajah g2 menekan diagonal panjang (d5, c6, b7, a8) sementara raja Putih aman. Pion c4 kadang dikorbankan sementara.",
+      "structure": "Open Catalan: Hitam mengambil c4; Putih merebutnya kembali dengan Qc2/Qa4+, a4, Ne5. Closed: Hitam tidak mengambil dan bermain kokoh.",
+      "attack_white": "Sayap menteri dan diagonal panjang: tekanan ke b7/c6, Qc2/Qa4, Rd1.",
+      "attack_black": "Bebaskan Gajah c8 dengan ...c5 atau ...e5; tahan pion c4 dengan ...a6/...b5 (berisiko melemahkan sayap menteri).",
+      "plans_white": ["Rebut kembali c4 lalu tekan sayap menteri dengan Gajah g2."],
+      "plans_black": ["...dxc4 lalu ...a6/...b5 atau kembalikan pion untuk perkembangan.", "...c5 di saat tepat."],
+      "tactics": ["Gajah g2 + tekanan file d bisa memenangkan pion c6/b7 yang lemah."],
+      "traps": [],
+      "mistakes": ["Hitam mengembangkan Gajah c8 ke b7 tanpa menutup diagonal panjang — bertabrakan dengan Gajah g2."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Catalan_Opening"]
+    },
+    {
+      "id": "nimzo",
+      "title": "Nimzo-Indian Defense (1.d4 Nf6 2.c4 e6 3.Nc3 Bb4)",
+      "match": ["Nimzo-Indian Defense"],
+      "idea": "...Bb4 memaku Kuda c3 sehingga e4 tidak mudah dimainkan. Hitam sering rela memberi pasangan Gajah (...Bxc3) demi membuat pion c Putih dobel dan menguasai e4.",
+      "structure": "Bila ...Bxc3 bxc3: pion c3-c4 dobel Putih menjadi sasaran (...b6, ...Ba6, ...Na5, ...c5); Hitam membangun blokade petak gelap (...d6, ...e5).",
+      "attack_white": "Pusat (e4, f3+e4) dan memakai pasangan Gajah setelah posisi terbuka; kadang serangan sayap raja.",
+      "attack_black": "Tutup posisi agar Gajah Putih tumpul, serang pion c4 dobel, kuasai e4.",
+      "plans_white": ["Rubinstein 4.e3: Bd3, Nf3/Ne2, O-O — pengembangan sehat.", "Classical 4.Qc2: merebut pasangan Gajah tanpa pion dobel."],
+      "plans_black": ["...c5 + ...d5 (pion terisolasi bisa muncul) atau ...b6/...Bb7 (setup ala Queen's Indian).", "Blokade ...d6/...e5 melawan pion c dobel."],
+      "tactics": ["...e4 bisa menggarpu Gajah d3 dan Kuda f3.", "...Ne4 menyerang Ratu di c3 dan menutup diagonal b1-h7."],
+      "traps": [],
+      "mistakes": ["Putih membuka posisi saat buahnya belum siap, atau menutupnya saat ia punya pasangan Gajah.", "Hitam menukar di c3 tanpa rencana menyerang pion dobel."],
+      "variations": [
+        {"match": "Rubinstein", "note": "4.e3: paling umum."},
+        {"match": "Classical", "note": "4.Qc2: pasangan Gajah tanpa pion dobel, tetapi Ratu berpindah dua kali."},
+        {"match": "Sämisch", "note": "4.a3: memaksa ...Bxc3 — Putih mendapat pasangan Gajah dan pusat pion besar."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Nimzo-Indian_Defence"]
+    },
+    {
+      "id": "qid",
+      "title": "Queen's Indian Defense (1.d4 Nf6 2.c4 e6 3.Nf3 b6)",
+      "match": ["Queen's Indian Defense"],
+      "idea": "Hitam melawan e4 dan d5 dengan buah, bukan pion: ...b6 + ...Bb7 (atau ...Ba6 menyerang c4).",
+      "structure": "Hitam pion b6-e6 (+d5 atau d6); kontrol petak e4 adalah tema utama.",
+      "attack_white": "Pusat: mencapai e4 (sering lewat Nc3 + Qc2 atau Ne5), atau dorongan d4-d5 (kadang korban pion).",
+      "attack_black": "...c5 dan ...d5 untuk melawan pusat; ...Ne4 untuk menukar dan mengontrol e4.",
+      "plans_white": ["4.g3: fianchetto melawan Gajah b7.", "Petrosian 4.a3: mencegah ...Bb4 lalu e4."],
+      "plans_black": ["...Bb7, ...Be7, ...O-O, ...Ne4 atau ...d5.", "4...Ba6 menyerang c4 (modern)."],
+      "tactics": ["5.b3 Bb4+ 6.Nbd2? Bc3! lalu ...Bb7 dengan ancaman ...Be4 memenangkan materi."],
+      "traps": [],
+      "mistakes": ["Putih membiarkan e4 dikuasai Hitam secara permanen."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Queen%27s_Indian_Defense"]
+    },
+    {
+      "id": "kid",
+      "title": "King's Indian Defense (1.d4 Nf6 2.c4 g6 3.Nc3 Bg7 4.e4 d6)",
+      "match": ["King's Indian Defense", "King's Indian Attack"],
+      "idea": "Hipermodern: Putih dibiarkan membangun pusat besar, lalu Hitam menantangnya dengan ...e5 atau ...c5. Setelah d4-d5 menutup pusat, kedua pihak menyerang di sayap berlawanan.",
+      "structure": "Pusat tertutup d5/e4 (Putih) vs d6/e5 (Hitam). Rantai pion Putih c4-d5 mengarah ke sayap menteri; rantai Hitam d6-e5 mengarah ke sayap raja — itulah arah serangan masing-masing.",
+      "attack_white": "Sayap MENTERI: b4, c5, Nd2-c4, a4-a5 untuk membuka file c dan menembus ke c7. Alasan: rantai pion c4-d5 menunjuk ke sana (aturan rantai pion).",
+      "attack_black": "Sayap RAJA: ...Ne8/...Nd7, ...f5-f4, ...g5-g4 lalu korban buah ke raja Putih. Alasan: rantai pion d6-e5 menunjuk ke sayap raja; ruang di sana milik Hitam.",
+      "plans_white": ["Classical: Be2, O-O, d5, lalu b4/c5/Nd2-c4.", "Sämisch (f3): Be3, Qd2, rokade panjang dan g4-h4 — serangan langsung.", "Fianchetto (g3): raja kokoh sehingga serangan Hitam sulit, permainan lebih strategis."],
+      "plans_black": ["Mar del Plata: ...Nc6, ...Ne7, ...Nd7/...Ne8, ...f5, ...f4, ...g5.", "Benoni-style ...c5 atau ...e6 untuk membuka pusat terhadap Four Pawns."],
+      "tactics": ["Korban di g2/h3 untuk menghancurkan perisai raja.", "Paku Bg5 terhadap Kuda f6 memperlambat ...f5.", "Korban pusat ...Nd5/...Nxe4 untuk membuka garis."],
+      "traps": [],
+      "mistakes": ["Hitam membuka pusat padahal buah Putih siap — atau menutupnya tanpa rencana sayap raja.", "Putih menyerang di sayap raja (sisi kekuatan Hitam) alih-alih di sayap menteri."],
+      "variations": [
+        {"match": "Orthodox", "note": "Classical/Mar del Plata: balapan serangan di sayap berlawanan."},
+        {"match": "Sämisch", "note": "5.f3: menguatkan e4 dan menyiapkan g4/h4 — serangan langsung, rokade berlawanan."},
+        {"match": "Four Pawns", "note": "5.f4: pusat raksasa tetapi tertinggal perkembangan; Hitam membukanya dengan ...c5 dan ...e6."},
+        {"match": "Fianchetto", "note": "g3 + Bg2: lebih strategis."},
+        {"match": "Averbakh", "note": "Be2 + Bg5: mencegah ...e5 langsung; Hitam ...h6 dan ...c5."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/King%27s_Indian_Defence", "https://en.wikipedia.org/wiki/Pawn_structure"]
+    },
+    {
+      "id": "grunfeld",
+      "title": "Grünfeld Defense (1.d4 Nf6 2.c4 g6 3.Nc3 d5)",
+      "match": ["Grünfeld Defense"],
+      "idea": "Hipermodern dinamis: Hitam membiarkan Putih membangun pusat besar (e4-d4) setelah pertukaran di c3, lalu menyerangnya dengan Gajah g7, ...c5, ...Nc6, ...Bg4. Pusat besar bisa menjadi 'alat pendobrak' atau 'sasaran'.",
+      "structure": "Exchange: pion Putih c3-d4-e4 melawan Gajah g7 dan pion c5 Hitam; Hitam sering mendapat mayoritas pion di sayap menteri untuk endgame.",
+      "attack_white": "Pusat dan sayap raja: d4-d5 untuk mengunci Gajah g7, Be3 + Qd2 + Rc1/Rd1, kadang h4-h5.",
+      "attack_black": "Pion d4: ...c5, ...Nc6, ...Bg4 (menyingkirkan Kuda penjaga), ...cxd4 lalu mayoritas sayap menteri.",
+      "plans_white": ["Exchange: Be3, Rb1/Rc1, Nf3/Ne2 lalu d5.", "Russian System (Qb3): memaksa ...dxc4."],
+      "plans_black": ["...c5, ...Qa5, ...Nc6, ...Bg4, ...cxd4 untuk membongkar pusat."],
+      "tactics": ["Bxf7+ di Seville dan serangan ke raja Hitam.", "Diagonal a1-h8: pion d4 yang dijaga kurang bisa jatuh ke ...Bxd4."],
+      "traps": [],
+      "mistakes": ["Hitam terlambat menekan d4 — pusat Putih bergerak maju dan mencekik.", "Putih mendorong d5 sebelum perkembangan siap."],
+      "variations": [{"match": "Exchange", "note": "4.cxd5 Nxd5 5.e4: duel pusat besar vs tekanan buah."}],
+      "sources": ["https://en.wikipedia.org/wiki/Gr%C3%BCnfeld_Defence"]
+    },
+    {
+      "id": "benoni",
+      "title": "Benoni Defense (1.d4 Nf6 2.c4 c5 3.d5)",
+      "match": ["Benoni Defense", "Modern Benoni"],
+      "idea": "Hitam memberi Putih ruang (pion d5) demi struktur tidak seimbang: Hitam mendapat mayoritas pion di sayap menteri, Putih mayoritas di pusat.",
+      "structure": "Modern Benoni: pion Putih d5-e4 vs pion Hitam c5-d6, Gajah Hitam g7 di diagonal panjang. File e setengah-terbuka untuk Hitam.",
+      "attack_white": "Pusat: pukulan e4-e5 (didukung f4); Taimanov dengan f4 + Bb5+; menekan pion d6.",
+      "attack_black": "Sayap menteri: ...a6, ...b5 dengan dukungan Gajah g7; Benteng di e8 menekan e4.",
+      "plans_white": ["f4 + e5 untuk membuka garis ke raja/pusat.", "Nd2-c4 menekan d6."],
+      "plans_black": ["...Re8, ...Na6-c7, ...b5; ...Nbd7-e5 di petak kuat."],
+      "tactics": ["Bb5+ (Taimanov) mengganggu koordinasi Hitam.", "e5 dengan serangan tersingkap pada file e/diagonal."],
+      "traps": [],
+      "mistakes": ["Hitam pasif sehingga e5 Putih datang dan menghancurkan posisi."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Benoni_Defense"]
+    },
+    {
+      "id": "benko",
+      "title": "Benko Gambit (1.d4 Nf6 2.c4 c5 3.d5 b5)",
+      "match": ["Benko Gambit"],
+      "idea": "Hitam mengorbankan pion b untuk membuka file a dan b. Kompensasinya jangka panjang: tekanan Benteng di a/b, Gajah g7 di diagonal panjang, bahkan sering di endgame.",
+      "structure": "Setelah ...a6 dan ...Bxa6: file a dan b terbuka untuk Hitam; Putih punya pion ekstra di sayap menteri dan pusat d5.",
+      "attack_white": "Pusat: e4-e5 atau memadatkan sayap menteri lalu memanfaatkan pion ekstra.",
+      "attack_black": "Sayap menteri: Benteng di a8/b8, Ratu di a5/b6, Kuda ke b4/c4.",
+      "plans_white": ["Kembalikan stabilitas sayap menteri (a4/Ra3/Nd2) lalu manfaatkan pion lebih."],
+      "plans_black": ["...g6, ...Bg7, ...d6, ...Nbd7, ...Qa5, ...Rfb8."],
+      "tactics": ["Dengan Gajah di a6, bila Putih bermain e3/e4, ...Bxf1 mengganggu rokade."],
+      "traps": [],
+      "mistakes": ["Hitam lupa bahwa kompensasinya posisional — jangan buru-buru mengambil kembali pion."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/Benoni_Defense"]
+    },
+    {
+      "id": "dutch",
+      "title": "Dutch Defense (1.d4 f5)",
+      "match": ["Dutch Defense"],
+      "idea": "...f5 merebut petak e4 dan menyiapkan serangan sayap raja di middlegame. Harganya: sayap raja dan diagonal e8-h5 melemah. Tingkat remisnya paling rendah di antara jawaban populer untuk 1.d4.",
+      "structure": "Leningrad (...g6/...Bg7), Stonewall (...e6/...d5 — petak e5 lemah tetapi Kuda Hitam kuat di e4), Classical (...e6/...Be7/...d6).",
+      "attack_white": "Pukulan e4 (Staunton Gambit atau persiapan), petak e5 (melawan Stonewall), dan memanfaatkan diagonal h5-e8.",
+      "attack_black": "Sayap raja: ...Ne4, ...Qe8-h5, ...g5 (Stonewall/Classical); Leningrad: ...e5 di pusat.",
+      "plans_white": ["g3 + Bg2 (paling umum), Nf3, O-O, c4; lalu e4 di saat tepat.", "Melawan Stonewall: tukar Gajah petak gelap dan tempatkan Kuda di e5."],
+      "plans_black": ["Stonewall: ...d5, ...e6, ...Bd6, ...Ne4, ...Qe8-h5.", "Leningrad: ...Bg7, ...d6, ...Qe8/...c6, ...e5."],
+      "tactics": ["Qh5+ atau Bxh7 ketika diagonal e8-h5 terbuka.", "Pukulan e4 membuka file e terhadap raja Hitam."],
+      "traps": ["Staunton Gambit (2.e4): jebakan cepat bila Hitam serakah tanpa perkembangan."],
+      "mistakes": ["Hitam membuka diagonal raja tanpa menyelesaikan perkembangan."],
+      "variations": [
+        {"match": "Leningrad", "note": "...g6/...Bg7: Gajah melindungi raja dan menekan diagonal panjang."},
+        {"match": "Stonewall", "note": "...d5/...e6/...f5: kokoh di pusat; perhatikan lubang e5."}
+      ],
+      "sources": ["https://en.wikipedia.org/wiki/Dutch_Defence"]
+    },
+    {
+      "id": "london",
+      "title": "London System (d4 + Bf4 + e3)",
+      "match": ["London System"],
+      "idea": "Sistem susunan tetap untuk Putih: d4, Nf3, Bf4, e3, c3, Nbd2, Bd3 (sering h3). Mudah dipelajari dan kokoh; Gajah f4 keluar sebelum e3 agar tidak terkurung.",
+      "structure": "Piramida pion c3-d4-e3; Kuda di e5 didukung d4 dan Gajah f4 adalah titik serangan utama.",
+      "attack_white": "Sayap raja: Ne5, f4 (struktur Stonewall), Qf3/Qh5, kadang Bxh7+.",
+      "attack_black": "Sayap menteri/pusat: ...c5 + ...Qb6 menyerang b2 yang tidak lagi dijaga Gajah c1 — dianggap jawaban paling kritis.",
+      "plans_white": ["Ne5 + f4 lalu serangan sayap raja.", "Melawan ...Qb6: Qb3 atau Qc1/Qc2 menjaga b2."],
+      "plans_black": ["...c5 + ...Qb6 (menekan b2 dan d4).", "...Bd6 untuk menukar Gajah aktif f4.", "Setup King's Indian (...g6, ...Bg7, ...d6, ...e5)."],
+      "tactics": ["Bxh7+ (Greek gift) bila Hitam rokade dan Kuda f6 terusir.", "Melawan Hitam dengan ...g6, Bf4 + Nc3 (Jobava) menekan c7."],
+      "traps": ["...Qb6 + ...Qxb2 lalu ...Qxa1 bila Putih lalai menjaga b2."],
+      "mistakes": ["Putih bermain otomatis tanpa memperhatikan ...Qb6.", "Hitam membiarkan Kuda e5 + f4 tanpa menukar."],
+      "variations": [{"match": "Jobava", "note": "Nc3 + Bf4: varian agresif, menekan c7."}],
+      "sources": ["https://en.wikipedia.org/wiki/London_System"]
+    },
+    {
+      "id": "english",
+      "title": "English Opening (1.c4)",
+      "match": ["English Opening"],
+      "idea": "Pembukaan sayap: c4 melawan d5 dari samping tanpa langsung menduduki pusat dengan pion. Sangat fleksibel dan sering transposisi ke pembukaan d4.",
+      "structure": "Reversed Sicilian (1...e5): Putih memainkan Sicilian dengan tempo lebih. Botvinnik System: c4, Nc3, g3, Bg2, e4, d3, Nge2.",
+      "attack_white": "Sayap menteri: b4-b5, Rb1, tekanan Gajah g2 di diagonal panjang.",
+      "attack_black": "Pusat dan sayap raja: ...e5, ...f5, ...d5 untuk merebut pusat.",
+      "plans_white": ["g3 + Bg2 + Nf3/Nc3, lalu b4.", "Botvinnik: e4 untuk mengunci d5."],
+      "plans_black": ["1...e5 (Reversed Sicilian) atau 1...c5 (Symmetrical) atau transposisi ke Indian/QGD."],
+      "tactics": ["Diagonal panjang Gajah g2 vs a8/b7.", "Motif Sicilian (terbalik) saat ...e5 dimainkan."],
+      "traps": [],
+      "mistakes": ["Putih terlalu pasif sehingga Hitam mendapat pusat gratis."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/English_Opening"]
+    },
+    {
+      "id": "reti",
+      "title": "Réti Opening (1.Nf3 d5 2.c4)",
+      "match": ["Réti Opening", "Zukertort Opening"],
+      "idea": "Hipermodern: Nf3 + c4 menyerang d5 dari sayap, fianchetto g3/Bg2, ekspansi sayap menteri dengan b4. Banyak transposisi ke English, Catalan, atau QGD.",
+      "structure": "Bergantung jawaban Hitam: ...d4 (Benoni terbalik), ...dxc4, ...c6/...e6 (struktur QGD/Slav).",
+      "attack_white": "Sayap menteri dan diagonal panjang.",
+      "attack_black": "Pusat: ...d4 untuk ruang atau ...c6/...e6 yang kokoh.",
+      "plans_white": ["g3, Bg2, O-O, b3/Bb2 atau b4."],
+      "plans_black": ["...d4 merebut ruang, atau ...c6 + ...Bf5/...Bg4."],
+      "tactics": ["Setelah 2...dxc4, 3...b5 meragukan karena 4.a4."],
+      "traps": [],
+      "mistakes": ["Hitam menahan pion c4 dengan ...b5 terlalu rakus."],
+      "variations": [],
+      "sources": ["https://en.wikipedia.org/wiki/R%C3%A9ti_Opening"]
+    }
+  ]
+}

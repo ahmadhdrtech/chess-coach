@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "note": "Kursus & pelajaran. kind: text (penjelasan), line (demonstrasi langkah), find (temukan langkah — dinilai engine; 'answers' opsional), compare (bandingkan dua langkah dengan penjelasan engine 5-10 langkah), play (mainkan posisi melawan Stockfish). Tambahkan file JSON berformat sama di folder content untuk menambah kursus.",
+  "courses": [
+    {
+      "id": "mg-keputusan",
+      "title": "Middlegame: Cara Memilih Langkah",
+      "category": "middlegame",
+      "summary": "Kenapa langkah A lebih baik dari B? Kapan rokade? Cara membaca arah serangan dari struktur pion.",
+      "lessons": [
+        {
+          "id": "kapan-rokade",
+          "title": "Kapan rokade — dan kapan langkah lain harus lebih dulu",
+          "sources": ["https://en.wikipedia.org/wiki/Italian_Game", "https://en.wikipedia.org/wiki/Castling"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "r1bqk2r/pppp1ppp/2n2n2/2b5/2BPP3/5N2/PP3PPP/RNBQK2R b KQkq - 0 6",
+              "text": "Rokade itu penting, tetapi bukan 'langkah gratis'. Sebelum rokade, tanyakan tiga hal: (1) Apakah ada buahku yang sedang diserang? Rokade tidak menyelamatkannya. (2) Apakah ada langkah yang menyelesaikan masalah SAMBIL memberi tempo (skak, menyerang buah lawan)? Langkah seperti itu biasanya lebih dulu. (3) Apakah raja akan aman di tempat tujuan (perisai pion utuh, lawan tidak bisa langsung membuka file)?\n\nPosisi ini: Giuoco Piano setelah 5.d4 exd4 6.cxd4. Gajah c5 diserang pion d4, dan Putih mengancam d5/e5 untuk mengusir Kuda. Rokade (...O-O) terlihat wajar, tetapi gagal pertanyaan (1)."
+            },
+            {
+              "kind": "compare",
+              "fen": "r1bqk2r/pppp1ppp/2n2n2/2b5/2BPP3/5N2/PP3PPP/RNBQK2R b KQkq - 0 6",
+              "moves": ["c5b4", "e8g8"],
+              "text": "Bandingkan 6...Bb4+ dengan 6...O-O. Engine menilai Bb4+ sekitar 0.00 (seimbang), sedangkan O-O sekitar −4 (Hitam rugi buah). Bb4+ menyelamatkan Gajah DENGAN SKAK, sehingga Putih harus menjawab skak dulu; rokade baru dimainkan setelah itu. Itulah urutan yang benar: selesaikan masalah taktis dengan tempo → baru amankan raja."
+            },
+            {
+              "kind": "compare",
+              "fen": "r2qkb1r/pp1n1pp1/2p1pn1p/7P/3P4/3Q1NN1/PPPB1PP1/R3K2R w KQkq - 2 12",
+              "moves": ["g3e4", "e1c1"],
+              "text": "Kadang urutan tidak terlalu penting. Di Caro-Kann Classical ini, Ne4 dan O-O-O dinilai hampir sama (+0.3). Kenapa? Tidak ada ancaman langsung: tidak ada buah yang diserang, tidak ada pukulan pusat lawan yang mendesak. Saat posisi tenang, rokade kapan saja dalam beberapa langkah ke depan sama baiknya — yang penting rencana (rokade panjang lalu serang di sayap raja dengan pion h5 yang sudah maju)."
+            },
+            {
+              "kind": "find",
+              "fen": "r1bqk2r/pppp1ppp/2n2n2/2b5/2BPP3/5N2/PP3PPP/RNBQK2R b KQkq - 0 6",
+              "text": "Giliranmu sebagai Hitam. Temukan langkah yang mempertahankan keseimbangan.",
+              "answers": ["c5b4"],
+              "after": "Benar: Bb4+ — menyelamatkan Gajah dengan tempo. Setelah Putih menutup skak (Bd2/Nc3/Kf1), Hitam bisa melanjutkan ...d5 atau rokade."
+            }
+          ]
+        },
+        {
+          "id": "arah-serangan",
+          "title": "Membaca arah serangan dari rantai pion",
+          "sources": ["https://en.wikipedia.org/wiki/Pawn_structure", "https://en.wikipedia.org/wiki/King%27s_Indian_Defence", "https://en.wikipedia.org/wiki/French_Defence"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "r1bq1rk1/pppnnpbp/3p2p1/3Pp3/2P1P3/2N5/PP2BPPP/R1BQNRK1 w - - 0 10",
+              "text": "Aturan rantai pion (Nimzowitsch): serang ke arah yang ditunjuk rantai pionmu, dan serang DASAR rantai lawan.\n\nDi King's Indian ini, rantai Putih c4-d5 condong ke sayap menteri → Putih menyerang di sana (b4, c5, Nd2-c4). Rantai Hitam d6-e5 condong ke sayap raja → Hitam menyerang di sana (...f5, ...f4, ...g5). Keduanya menyerang raja/sayap yang berbeda, sehingga KECEPATAN menentukan pemenang. Klik 'Jelaskan' di Papan Analisis untuk melihat engine menilai rencana masing-masing."
+            },
+            {
+              "kind": "text",
+              "fen": "rnbqkbnr/pp3ppp/4p3/2ppP3/3P4/2P5/PP3PPP/RNBQKBNR b KQkq - 0 4",
+              "text": "French Advance: rantai Putih d4-e5 menunjuk ke sayap raja (Putih punya ruang di sana: f4-f5, Qg4). Hitam menyerang DASAR rantai, yaitu d4, dengan ...c5 (sudah dimainkan), ...Nc6, ...Qb6. Kalau d4 jatuh, e5 kehilangan penopang — itulah logika ...c5."
+            }
+          ]
+        },
+        {
+          "id": "iqp",
+          "title": "Pion d terisolasi (IQP)",
+          "sources": ["https://en.wikipedia.org/wiki/Isolated_pawn", "https://en.wikipedia.org/wiki/Caro%E2%80%93Kann_Defence"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "r1bq1rk1/pp2bppp/2n1p3/3n4/3P4/2NB1N2/PP3PPP/R1BQR1K1 b - - 5 10",
+              "text": "Putih punya pion d4 terisolasi (tidak ada pion c/e di sampingnya), hasil Caro-Kann Panov-Botvinnik.\n\nUntuk PEMILIK IQP (Putih): pion d4 memberi ruang dan petak kuat e5/c5 untuk Kuda; buah aktif dan file e setengah-terbuka. Rencana: Kuda ke e5, Benteng ke e3 lalu ke g3/h3 (rook lift), baterai Gajah c2 + Ratu d3 ke h7, dan pukulan d4-d5 untuk membuka posisi saat buah siap. Hindari menukar buah — setiap pertukaran membuat pion d4 lebih lemah.\n\nUntuk LAWAN IQP (Hitam): blokade petak d5 (Kuda di d5 adalah blokader ideal), tukar buah ringan, tekan d4 dengan ...Rd8/...Nf6/...Bf6. Endgame biasanya menguntungkan pihak yang melawan IQP."
+            },
+            {
+              "kind": "find",
+              "fen": "r1bq1rk1/pp2bppp/2n1p3/3n4/3P4/2NB1N2/PP3PPP/R1BQR1K1 b - - 5 10",
+              "text": "Hitam melangkah. Engine menilai beberapa langkah hampir sama (…Bd7, …Bf6, …Re8, …Nf6). Pilih satu dan perhatikan penjelasannya: apakah langkahmu menekan d4 atau menyelesaikan perkembangan?"
+            }
+          ]
+        },
+        {
+          "id": "carlsbad",
+          "title": "Struktur Carlsbad & serangan minoritas",
+          "sources": ["https://en.wikipedia.org/wiki/Minority_attack", "https://en.wikipedia.org/wiki/Queen%27s_Gambit_Declined"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "r1bqrnk1/pp2bppp/2p2n2/3p2B1/3P4/2NBPN2/PPQ2PPP/R4RK1 w - - 9 11",
+              "text": "QGD Exchange: Putih punya pion a2-b2 di sayap menteri melawan a7-b7-c6 Hitam (2 lawan 3). Serangan minoritas: Putih mendorong b4-b5 (didukung a4, Rb1) untuk menukar b5xc6. Hasilnya, Hitam tertinggal dengan pion c6 atau d5 yang lemah dan bisa diserang buah Putih.\n\nHitam biasanya membalas di sayap raja: Kuda f8-g6/e4, ...f5, atau ...Bd6 dengan Ratu ke h-file. Engine di sini menyarankan h3/a3/Rab1/a4 — semuanya persiapan untuk rencana yang sama."
+            }
+          ]
+        },
+        {
+          "id": "greek-gift",
+          "title": "Korban Gajah klasik: Bxh7+ (Greek gift)",
+          "sources": ["https://en.wikipedia.org/wiki/Greek_gift_sacrifice"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 7",
+              "text": "Syarat Bxh7+ biasanya: (1) Gajah di diagonal b1-h7, (2) Kuda bisa melompat ke g5 dengan skak, (3) Ratu bisa cepat ke h5/d3/h-file, (4) pion e5 mengusir/menghalangi Kuda f6 (pembela h7), (5) Hitam tidak bisa memakan Kuda g5 dengan nyaman atau menutup diagonal. Di posisi ini kelima syarat terpenuhi."
+            },
+            {
+              "kind": "line",
+              "fen": "r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 7",
+              "moves": "d3h7 g8h7 f3g5 h7g8 d1d3 d8g5 c1g5 f7f6 e5f6 d7f6 e1g1",
+              "notes": [
+                "Bxh7+! Gajah dikorbankan untuk menarik Raja keluar.",
+                "Kxh7 — menolak korban juga tidak menolong; h7 sudah hilang.",
+                "Ng5+ — Kuda masuk dengan skak, mengancam serangan Ratu ke h7.",
+                "Kg8 — mundur; ...Kg6 lebih berbahaya untuk Hitam.",
+                "Qd3! — ancaman Qh7# (mat). Hitam harus menyerahkan materi.",
+                "Qxg5 — satu-satunya cara mencegah mat: Ratu ditukar dengan Kuda.",
+                "Bxg5 — Putih kini unggul materi besar (Ratu lawan Gajah+Kuda).",
+                "f6 — Hitam mencoba membuka ruang.",
+                "exf6 — memecah struktur.",
+                "Nxf6",
+                "O-O — raja Putih aman, keunggulan materi menentukan."
+              ]
+            },
+            {
+              "kind": "find",
+              "fen": "r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 7",
+              "text": "Sekarang coba sendiri: temukan pukulan terkuat Putih.",
+              "answers": ["d3h7"],
+              "after": "Bxh7+! adalah cara paling langsung. (O-O juga masih unggul, tetapi memberi Hitam waktu untuk ...f5/...Nf6 menutup h7.)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eg-dasar",
+      "title": "Endgame Dasar",
+      "category": "endgame",
+      "summary": "Mat dasar, aturan kotak, oposisi, Lucena dan Philidor — fondasi semua endgame.",
+      "lessons": [
+        {
+          "id": "kqk",
+          "title": "Mat dengan Raja + Ratu",
+          "sources": ["https://en.wikipedia.org/wiki/Checkmate#Basic_checkmates"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "8/8/8/4k3/8/8/8/3QK3 w - - 0 1",
+              "text": "Metode 'kotak menyempit': letakkan Ratu satu langkah Kuda dari Raja lawan, lalu ikuti Raja lawan sehingga ruangnya mengecil sampai ke tepi papan. Setelah Raja lawan terkurung di tepi, bawa Rajamu mendekat dan beri mat. Bahaya utama: PAT (stalemate) — selalu pastikan Raja lawan masih punya langkah sebelum Ratu mendekat."
+            },
+            {"kind": "play", "fen": "8/8/8/4k3/8/8/8/3QK3 w - - 0 1", "goal": "Beri mat melawan Stockfish (target ≤ 10 langkah)."}
+          ]
+        },
+        {
+          "id": "krk",
+          "title": "Mat dengan Raja + Benteng",
+          "sources": ["https://en.wikipedia.org/wiki/Checkmate#Basic_checkmates"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "8/8/8/4k3/8/8/8/R3K3 w - - 0 1",
+              "text": "Benteng memotong Raja lawan per baris/file, Raja sendiri membantu mendorong. Saat Raja-raja berhadapan (oposisi), skak dari Benteng mendorong Raja lawan mundur satu baris. Ulangi sampai tepi papan. Gunakan 'langkah tunggu' Benteng bila perlu mendapatkan oposisi."
+            },
+            {"kind": "play", "fen": "8/8/8/4k3/8/8/8/R3K3 w - - 0 1", "goal": "Beri mat melawan Stockfish (target ≤ 16 langkah)."}
+          ]
+        },
+        {
+          "id": "kotak",
+          "title": "Aturan kotak (pion lari)",
+          "sources": ["https://en.wikipedia.org/wiki/Rule_of_the_square"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "8/8/8/1k6/8/8/7P/7K w - - 0 1",
+              "text": "Gambar kotak dari pion ke baris promosi (sisi = jarak pion ke promosi). Bila Raja lawan, pada gilirannya, bisa masuk ke kotak itu, ia menangkap pion. Pion di baris 2 boleh maju DUA langkah — maka hitung kotaknya dari petak setelah langkah dua itu."
+            },
+            {
+              "kind": "find",
+              "fen": "8/8/8/1k6/8/8/7P/7K w - - 0 1",
+              "text": "Putih melangkah. Hanya satu langkah yang menang. Temukan!",
+              "answers": ["h2h4"],
+              "after": "h4! Kotak pion h4 adalah d4–h8. Raja Hitam di b5 hanya bisa ke c4/c5/c6 — semuanya di luar kotak, jadi pion lolos. Dengan h3, kotaknya c3–h8 dan ...Kc5/...Kc4 masuk ke kotak sehingga pion tertangkap."
+            }
+          ]
+        },
+        {
+          "id": "oposisi",
+          "title": "Oposisi: siapa yang harus melangkah?",
+          "sources": ["https://en.wikipedia.org/wiki/Opposition_(chess)", "https://en.wikipedia.org/wiki/King_and_pawn_versus_king_endgame"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1",
+              "text": "Raja di e3 dan e5 'berhadapan' dengan satu petak di antaranya (oposisi). Pihak yang TIDAK harus melangkah memegang oposisi. Bila Putih yang melangkah, Putih harus memberi jalan dan posisinya remis. Bila Hitam yang melangkah, Raja Hitam harus minggir, Raja Putih maju ke petak kunci, dan Putih menang. Tujuan oposisi: masuk ke PETAK KUNCI (untuk pion di baris 2–4: tiga petak dua baris di depan pion)."
+            },
+            {
+              "kind": "find",
+              "fen": "8/8/8/4k3/8/3K4/4P3/8 b - - 0 1",
+              "text": "Kamu Hitam dan ingin remis. Hanya satu langkah yang menahan remis.",
+              "answers": ["e5d5"],
+              "after": "Kd5! Hitam mengambil oposisi di depan Raja Putih. Langkah lain membiarkan Raja Putih maju ke petak kunci (d4/e4/f4) dan pion menang."
+            },
+            {
+              "kind": "find",
+              "fen": "8/8/4k3/8/3K4/4P3/8/8 b - - 0 1",
+              "text": "Masih Hitam. Satu-satunya langkah remis?",
+              "answers": ["e6d6"],
+              "after": "Kd6! oposisi langsung. Bila ...Kd7?/...Kf6?, Raja Putih masuk ke d5/e5 dan menang."
+            }
+          ]
+        },
+        {
+          "id": "lucena",
+          "title": "Posisi Lucena: membangun jembatan",
+          "sources": ["https://en.wikipedia.org/wiki/Lucena_position"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1",
+              "text": "Pion di baris 7, Raja Putih di petak promosi, Raja Hitam terpotong di file d, Benteng Hitam memberi skak dari samping. Teknik menang: Benteng ke baris 4 untuk 'membangun jembatan' (Nimzowitsch) sehingga Benteng bisa menghalangi skak dari depan Raja."
+            },
+            {
+              "kind": "find",
+              "fen": "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1",
+              "text": "Langkah pertama Putih?",
+              "answers": ["c1d1"],
+              "after": "Rd1+! mengusir Raja Hitam lebih jauh dari pion, lalu Benteng ke d4."
+            },
+            {
+              "kind": "line",
+              "fen": "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1",
+              "moves": "c1d1 d8e7 d1d4 a2a1 b8c7 a1c1 c7b6 c1b1 b6c6 b1c1 c6b5 c1b1 d4b4",
+              "notes": [
+                "Rd1+ — Raja Hitam didorong menjauh.",
+                "Ke7",
+                "Rd4! — Benteng ke baris 4: bahan jembatan.",
+                "Ra1 — langkah tunggu Hitam.",
+                "Kc7 — Raja keluar dari depan pion.",
+                "Rc1+",
+                "Kb6",
+                "Rb1+",
+                "Kc6",
+                "Rc1+",
+                "Kb5",
+                "Rb1+",
+                "Rb4! — jembatan selesai: skak berakhir, pion promosi."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "philidor",
+          "title": "Posisi Philidor: pertahanan baris ketiga",
+          "sources": ["https://en.wikipedia.org/wiki/Philidor_position"],
+          "steps": [
+            {
+              "kind": "text",
+              "fen": "8/8/8/8/4pk2/R7/7r/4K3 b - - 0 1",
+              "text": "Pihak bertahan (Putih) punya Raja di depan pion dan Benteng di baris ketiganya. Selama pion Hitam belum maju ke baris itu, Benteng tetap di baris ketiga sehingga Raja Hitam tidak bisa maju. Begitu pion maju ke baris ketiga (...e3), Raja Hitam tidak punya perlindungan dari belakang — saat itulah Benteng pindah JAUH dan memberi skak dari belakang."
+            },
+            {
+              "kind": "line",
+              "fen": "8/8/8/8/4pk2/R7/7r/4K3 b - - 0 1",
+              "moves": "h2b2 a3c3 b2a2 c3b3 e4e3 b3b8 f4f3 b8f8 f3e4 f8e8 e4f4 e8f8 f4e5 f8e8",
+              "notes": [
+                "...Rb2", "Rc3 — tetap di baris ketiga.", "...Ra2", "Rb3 — tetap di baris ketiga.",
+                "...e3 — pion maju ke baris ketiga.", "Rb8! — sekarang Benteng pergi jauh untuk skak dari belakang.",
+                "...Kf3", "Rf8+", "...Ke4", "Re8+", "...Kf4", "Rf8+", "...Ke5", "Re8+ — skak tak berujung: remis."
+              ]
+            },
+            {
+              "kind": "find",
+              "fen": "8/8/8/8/5k2/R3p3/7r/4K3 w - - 0 1",
+              "text": "Pion sudah di e3. Putih melangkah — temukan langkah yang menahan remis.",
+              "answers": ["a3a8", "a3a7", "a3a6", "a3a5"],
+              "after": "Benar: Benteng pergi jauh (a5–a8) untuk skak dari belakang. Kd1? kalah, dan Ra4+?? kalah setelah ...Kf3."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

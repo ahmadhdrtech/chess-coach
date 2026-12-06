@@ -1,0 +1,2 @@
+Data: lichess-org/chess-openings (https://github.com/lichess-org/chess-openings)
+Released under CC0 1.0 Public Domain Dedication.

@@ -1,0 +1,23 @@
+# Hasil build
+/target/
+/dist/
+/installer/*.exe
+/installer/chess-coach.exe
+/installer/LICENSE.txt
+/installer/THIRD-PARTY-NOTICES.txt
+/installer/engines/
+
+# Engine (binari besar, unduh sendiri — lihat engines/README.md)
+/engines/**
+!/engines/README.md
+
+# Data pengguna & file sementara
+*.db
+*.db-journal
+/_to_delete/
+.vs/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -100,6 +100,13 @@ Taruh engine UCI apa pun di folder `engines\` di samping aplikasi, lalu pilih di
 
 Petunjuk lengkap: [engines/README.md](engines/README.md).
 
+### Punya GPU?
+
+**Pengaturan → Kartu grafis** mendeteksi semua GPU (NVIDIA, AMD/ATI, Intel, dll., generasi lama
+maupun baru) dan memberi saran: misalnya RTX/RX 6000+/Arc → pakai **Lc0/Maia** build GPU yang jauh
+lebih cepat, GPU terintegrasi → tetap Stockfish. Stockfish sendiri hanya memakai CPU. Di laptop
+dual-GPU, Chess Coach otomatis meminta GPU diskret (NVIDIA Optimus / AMD PowerXpress).
+
 ## Spesifikasi singkat
 
 | | Minimum | Disarankan |

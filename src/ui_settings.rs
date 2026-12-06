@@ -124,6 +124,8 @@ impl App {
                 ui.add(egui::Slider::new(&mut self.settings.hash_mb, 16..=2048).logarithmic(true).text("Hash (MB)"));
 
                 ui.add_space(10.0);
+                self.gpu_section(ui);
+                ui.add_space(10.0);
                 ui.label(RichText::new("Analisis").strong().size(15.0));
                 ui.horizontal(|ui| {
                     ui.label("Kecepatan Game Review:");
@@ -291,5 +293,59 @@ impl App {
                 ui.label(RichText::new(format!("Data & database disimpan di: {}", data_dir().display())).weak().small());
             });
         });
+    }
+
+    /// Kartu grafis: GPU terdeteksi + saran engine.
+    fn gpu_section(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Kartu grafis (GPU)").strong().size(15.0));
+        let Some(r) = self.gpu.clone() else {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Mendeteksi GPU…");
+            });
+            return;
+        };
+        if r.gpus.is_empty() {
+            ui.label(RichText::new("Tidak ada GPU terdeteksi.").weak());
+        }
+        egui::Grid::new("gpus").num_columns(4).striped(true).spacing([12.0, 3.0]).show(ui, |ui| {
+            ui.label(RichText::new("GPU").strong());
+            ui.label(RichText::new("Brand").strong());
+            ui.label(RichText::new("Kelas").strong());
+            ui.label(RichText::new("VRAM").strong());
+            ui.end_row();
+            let best = r.best().map(|g| g.name.clone());
+            for g in &r.gpus {
+                let star = if Some(&g.name) == best.as_ref() && r.gpus.len() > 1 { " ★" } else { "" };
+                ui.label(format!("{}{}", g.name, star)).on_hover_text(if g.driver.is_empty() { String::new() } else { format!("Driver {}", g.driver) });
+                ui.label(g.vendor.label());
+                ui.label(g.tier.label());
+                ui.label(g.vram_mb.map(|m| if m >= 1024 { format!("{:.0} GB", m as f64 / 1024.0) } else { format!("{} MB", m) }).unwrap_or_else(|| "–".into()));
+                ui.end_row();
+            }
+        });
+        if !r.renderer.is_empty() {
+            ui.label(RichText::new(format!("Tampilan aplikasi digambar oleh: {}  ·  OpenGL {}", r.renderer, r.gl_version)).small().weak());
+        }
+        for e in &r.errors {
+            ui.label(RichText::new(e).small().color(Color32::from_rgb(230, 150, 90)));
+        }
+        let a = crate::gpu::advice(&r);
+        egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+            ui.label(RichText::new(&a.headline).strong());
+            for l in &a.lines {
+                ui.label(format!("• {}", l));
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (t, u) in &a.links {
+                    ui.hyperlink_to(t, u);
+                }
+            });
+        });
+        if ui.small_button("🔎 Deteksi ulang").clicked() {
+            let (ren, ver) = (r.renderer.clone(), r.gl_version.clone());
+            self.gpu = None;
+            self.start_gpu_detect(ren, ver, ui.ctx());
+        }
     }
 }

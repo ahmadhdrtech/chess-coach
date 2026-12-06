@@ -283,23 +283,15 @@ mod tests {
                     .filter(|s| s.kind == "find" && !s.answers.is_empty())
                 {
                     let pos = features::pos_from_fen(&s.fen).unwrap();
-                    let (lines, _) = e
-                        .analyse(
-                            &s.fen,
-                            &[],
-                            crate::engine::Limit::Depth(18),
-                            1,
-                            shakmaty::Position::turn(&pos),
-                        )
-                        .unwrap();
-                    let best = lines[0].pv[0].clone();
-                    assert!(
-                        s.answers.contains(&best),
-                        "{}: engine memilih {}, jawaban {:?}",
-                        lesson.id,
-                        best,
-                        s.answers
-                    );
+                    let turn = shakmaty::Position::turn(&pos);
+                    let (lines, _) = e.analyse(&s.fen, &[], crate::engine::Limit::Depth(18), 4, turn).unwrap();
+                    // Jawaban harus langkah terbaik ATAU hampir sama kuat (< 3 poin peluang menang),
+                    // karena urutan kandidat yang nyaris setara bisa berbeda antar versi engine.
+                    let best = crate::analysis::win_pct(lines[0].score, turn);
+                    let ok = lines.iter().any(|l| {
+                        l.pv.first().map(|m| s.answers.contains(m)).unwrap_or(false) && best - crate::analysis::win_pct(l.score, turn) < 3.0
+                    });
+                    assert!(ok, "{}: engine memilih {}, jawaban {:?}", lesson.id, lines[0].pv[0], s.answers);
                 }
             }
         }

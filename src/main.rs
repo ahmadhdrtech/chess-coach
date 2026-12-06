@@ -2,6 +2,19 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![allow(dead_code)]
 
+/// Laptop dual-GPU (NVIDIA Optimus / AMD PowerXpress): minta driver memakai GPU performa tinggi
+/// untuk aplikasi ini. Simbol diekspor dari exe lewat build.rs (MSVC).
+#[cfg(windows)]
+#[no_mangle]
+#[allow(non_upper_case_globals)]
+#[used]
+pub static NvOptimusEnablement: u32 = 1;
+#[cfg(windows)]
+#[no_mangle]
+#[allow(non_upper_case_globals)]
+#[used]
+pub static AmdPowerXpressRequestHighPerformance: u32 = 1;
+
 mod analysis;
 mod app;
 mod board;
@@ -13,6 +26,7 @@ mod engine;
 mod explain;
 mod explorer;
 mod features;
+mod gpu;
 mod movelist;
 mod online;
 mod openings;

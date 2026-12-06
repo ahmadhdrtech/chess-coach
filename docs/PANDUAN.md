@@ -197,6 +197,7 @@ Pengaturan dan database (`coach.db`, SQLite) tersimpan di `%APPDATA%\ChessCoach`
 src/
   engine.rs       klien UCI (MultiPV, searchmoves, streaming), deteksi engine di folder engines/
   explorer.rs     explorer lokal "Partai saya" (statistik dari arsip sendiri)
+  gpu.rs          deteksi GPU (semua brand/generasi) & saran engine
   features.rs     SEE, buah menggantung, ancaman, garpu, keselamatan raja, struktur pion, fase
   analysis.rs     parser PGN, peluang menang, klasifikasi, kategori kesalahan, review paralel
   coach.rs        pelatih bertahap: situasi, strategi, buah, jawaban; kenapa langkah salah; motif kesalahan

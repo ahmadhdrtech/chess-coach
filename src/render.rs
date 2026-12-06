@@ -657,12 +657,12 @@ mod tests {
         };
         let png = png(&board_img(pos.board(), &spec, 480));
         assert!(png.len() > 1000);
-        std::fs::write("/tmp/board_test.png", &png).unwrap();
+        std::fs::write(std::env::temp_dir().join("board_test.png"), &png).unwrap();
         let curve: Vec<f64> = (0..60)
             .map(|i| 50.0 + 40.0 * ((i as f64) / 8.0).sin())
             .collect();
         std::fs::write(
-            "/tmp/chart_test.png",
+            std::env::temp_dir().join("chart_test.png"),
             super::png(&eval_chart_img(
                 &curve,
                 &[(10, [220, 50, 50, 255]), (25, [27, 172, 166, 255])],
@@ -688,7 +688,7 @@ mod tests {
             },
         ];
         std::fs::write(
-            "/tmp/summary_test.png",
+            std::env::temp_dir().join("summary_test.png"),
             super::png(&summary_img(
                 "geen",
                 "rina",

@@ -783,6 +783,9 @@ pub struct App {
     pub show_profile_dialog: bool,
     /// Jendela "Dukung developer" (QRIS)
     pub show_support: bool,
+    /// Hasil deteksi GPU (diisi thread latar saat aplikasi dibuka)
+    pub gpu: Option<crate::gpu::GpuReport>,
+    gpu_rx: Option<std::sync::mpsc::Receiver<crate::gpu::GpuReport>>,
     support_tex: Option<egui::TextureHandle>,
     pub last_tab: Tab,
     pub ctx: egui::Context,
@@ -824,6 +827,8 @@ impl App {
             new_profile_name: String::new(),
             show_profile_dialog: false,
             show_support: false,
+            gpu: None,
+            gpu_rx: None,
             support_tex: None,
             last_tab: Tab::Play,
             ctx: cc.egui_ctx.clone(),
@@ -1252,7 +1257,24 @@ pub fn today() -> String {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        // Deteksi GPU sekali di latar belakang (OpenGL renderer + daftar GPU dari OS)
+        if self.gpu.is_none() && self.gpu_rx.is_none() {
+            let (renderer, version) = match frame.gl() {
+                Some(gl) => {
+                    use eframe::glow::HasContext;
+                    unsafe { (gl.get_parameter_string(eframe::glow::RENDERER), gl.get_parameter_string(eframe::glow::VERSION)) }
+                }
+                None => (String::new(), String::new()),
+            };
+            self.start_gpu_detect(renderer, version, ctx);
+        }
+        if let Some(rx) = &self.gpu_rx {
+            if let Ok(r) = rx.try_recv() {
+                self.gpu = Some(r);
+                self.gpu_rx = None;
+            }
+        }
         self.poll_engine();
         self.poll_job();
 
@@ -1409,6 +1431,17 @@ impl App {
                 self.show_support = true;
             }
         });
+    }
+
+    /// Jalankan deteksi GPU di thread latar.
+    pub fn start_gpu_detect(&mut self, renderer: String, version: String, ctx: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::gpu::detect(&renderer, &version));
+            ctx.request_repaint();
+        });
+        self.gpu_rx = Some(rx);
     }
 
     /// Jendela QRIS untuk mendukung pengembang.

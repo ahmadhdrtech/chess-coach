@@ -10,7 +10,7 @@ Chess Coach 5.2 · aplikasi desktop native (Rust + egui), engine bawaan Stockfis
 | **Prosesor** | x86-64, 2 core | 4 core atau lebih (review berjalan paralel per core) |
 | **Instruksi CPU** | x86-64 (lihat catatan Stockfish di bawah) | AVX2 (Intel Haswell 2013+ / AMD Ryzen) — Stockfish jauh lebih cepat |
 | **RAM** | 4 GB | 8 GB atau lebih |
-| **Grafis** | Driver dengan OpenGL 2.0 (hampir semua GPU/iGPU sejak ±2010) | Driver GPU terbaru |
+| **Grafis** | Driver dengan OpenGL 2.0 (hampir semua GPU/iGPU sejak ±2010) | Driver GPU terbaru; GPU diskret hanya perlu untuk engine jaringan saraf (Lc0/Maia) |
 | **Layar** | 1280 × 800 | 1600 × 900 atau lebih |
 | **Penyimpanan** | 250 MB kosong | 1 GB kosong (arsip ribuan partai + dokumen ekspor) |
 | **Internet** | Tidak wajib | Untuk impor partai Chess.com/Lichess dan statistik Jelajah online |
@@ -82,6 +82,25 @@ engine paralel dan ukuran hash di **Pengaturan** bila RAM terbatas.
 Selain "Cepat 2 core", angka di atas dihitung dari batas waktu per posisi, belum diukur langsung;
 hasil nyata bergantung pada CPU, kerumitan posisi, dan engine yang dipakai. Posisi kritis
 diverifikasi ulang lebih dalam (maks. 16 posisi per partai).
+
+## GPU
+
+Stockfish (dan engine alpha-beta lain) **hanya memakai CPU** — GPU tidak mempercepatnya. GPU
+berguna untuk tampilan aplikasi (OpenGL) dan untuk engine jaringan saraf **Lc0/Maia**.
+**Pengaturan → Kartu grafis** mendeteksi GPU dan memberi saran:
+
+| GPU terdeteksi | Contoh | Saran |
+|---|---|---|
+| Diskret modern | NVIDIA RTX 20–50, AMD RX 6000+, Intel Arc | Lc0/Maia build GPU (NVIDIA: CUDA/cuDNN; AMD/Intel: DirectX 12/ONNX-DirectML) — sangat cepat |
+| Diskret | GTX 900–1600, RX 400–5000, Vega | Lc0/Maia build GPU, jaringan ukuran sedang |
+| Diskret generasi lama | GTX 400–700, GT, Radeon HD | Lc0 build OpenCL dengan jaringan kecil, atau Stockfish |
+| Terintegrasi | Intel HD/UHD/Iris Xe, AMD Radeon Graphics, NVIDIA MX | Stockfish (CPU) |
+| Virtual / tanpa driver | Microsoft Basic Display, VM | Pasang driver GPU resmi |
+
+Deteksi memakai WMI + registry di Windows (semua brand: NVIDIA, AMD/ATI, Intel, Qualcomm, Moore
+Threads, Matrox, VIA/S3, adapter virtual) dan `lspci`/`/sys/class/drm` di Linux, ditambah GPU yang
+dipakai OpenGL. Di laptop dual-GPU, exe mengekspor penanda NVIDIA Optimus & AMD PowerXpress agar
+driver memakai GPU diskret.
 
 ## Spesifikasi teknis
 

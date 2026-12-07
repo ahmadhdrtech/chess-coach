@@ -47,12 +47,12 @@ menghitung lebih cepat dan tepat, lalu memilih strategi.
 | **Main melawan Stockfish** — level 0–20, jam catur, premove, takeback, komentar posisi (ancaman, peluang, strategi) dan petunjuk bertahap yang tidak langsung membocorkan jawaban. | <img src="docs/screenshots/05-main-vs-stockfish.png" width="420"> |
 | **Latihan kesalahanku** — posisi dari kesalahanmu sendiri muncul lagi (jadwal berulang). Petunjuk bertahap: situasi → strategi → buah → jawaban. | <img src="docs/screenshots/06-latihan-kesalahan.png" width="420"> |
 | **Statistik & Progres** — 9 kategori kesalahan dan 14 motif kesalahan, per fase dan situasi, akurasi mingguan, serta rencana belajar otomatis dari 20 partai terakhir. | <img src="docs/screenshots/10-statistik.png" width="420"> |
-| **Belajar pembukaan** — 3.800+ variasi bernama (offline), 30 keluarga pembukaan dengan ide, rencana, jebakan, dan kuis hafalan; kursus middlegame & endgame. | <img src="docs/screenshots/07-belajar-pembukaan.png" width="420"> |
+| **Belajar pembukaan** — 3.800+ variasi bernama (offline), 30 keluarga pembukaan dengan ide, rencana, jebakan, dan kuis hafalan; 4 kursus middlegame & endgame (21 pelajaran: rokade, struktur pion, garpu, skak ganda, mat baris belakang, file terbuka, Lucena, Philidor, terobosan pion, Ratu vs pion, mat dua Gajah, aturan remis) — jawabannya diverifikasi Stockfish. | <img src="docs/screenshots/07-belajar-pembukaan.png" width="420"> |
 | **Jelajah** — statistik langkah dari database Master, Lichess, Pemain Lichess, atau **partaimu sendiri** (offline); dimuat otomatis setiap langkah berganti. | <img src="docs/screenshots/08-jelajah.png" width="420"> |
 | **Ekspor review ke PDF & Word** — dokumen tersusun rapi: sampul berisi info partai, kata pengantar, daftar isi bertautan, setiap bab di halaman baru, diagram setiap langkah, ucapan terima kasih, dan halaman tentang aplikasi. Huruf Poppins. | <img src="docs/screenshots/14-ekspor-pdf.png" width="420"> |
 
 Fitur lain: arsip partai dengan impor dari **Chess.com / Lichess / PGN**, review massal di latar
-belakang, multi-pengguna (data terpisah), **engine UCI lain** selain Stockfish, **tema gelap & terang**,
+belakang, multi-pengguna (data terpisah), **engine UCI lain** selain Stockfish, **tema gelap & terang**, aturan remis yang bisa diatur (pengulangan 3/5 kali, 50/75 langkah, materi tidak cukup),
 tampilan satu layar tanpa gulir mulai 1280 × 720, papan hijau ala chess.com atau cokelat, semuanya
 dalam Bahasa Indonesia.
 

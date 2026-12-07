@@ -42,6 +42,8 @@ pub struct Settings {
     /// Promosi otomatis ke Ratu (jika mati: muncul pilihan buah)
     pub auto_queen: bool,
     pub allow_takeback: bool,
+    /// Aturan akhir partai (pengulangan, 50 langkah, materi tidak cukup)
+    pub draw_rules: crate::rules::DrawRules,
     /// Kontrol waktu latihan: menit (0 = tanpa jam) + increment detik
     pub tc_minutes: f64,
     pub tc_increment: u32,
@@ -125,6 +127,7 @@ impl Default for Settings {
             active_profile: 0,
             auto_queen: false,
             allow_takeback: true,
+            draw_rules: Default::default(),
             tc_minutes: 10.0,
             tc_increment: 0,
             premove: true,

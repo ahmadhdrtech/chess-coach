@@ -140,6 +140,8 @@ pub struct PlayState {
     pub side_tab: u8,
     /// Nama singkat engine lawan (Stockfish, Lc0, …)
     pub engine_label: String,
+    /// Aturan remis yang berlaku (salinan dari pengaturan)
+    pub rules: crate::rules::DrawRules,
     /// Setelah galat engine, tunggu sebentar sebelum meminta langkah lagi
     pub retry_at: Option<std::time::Instant>,
 }
@@ -186,6 +188,7 @@ impl PlayState {
             takebacks: 0,
             side_tab: 0,
             engine_label: "Stockfish".into(),
+            rules: Default::default(),
             retry_at: None,
         }
     }
@@ -281,24 +284,26 @@ impl PlayState {
                 format!("Waktumu habis — {} menang.", self.engine_label)
             });
         }
-        if self.pos.is_checkmate() {
-            let winner = self.pos.turn().other();
-            return Some(if winner == self.user_color {
+        match crate::rules::ending(&self.history(), &self.rules)? {
+            crate::rules::Ending::Checkmate { winner } => Some(if winner == self.user_color {
                 "Skakmat! Kamu menang 🎉".to_string()
             } else {
                 format!("Skakmat — {} menang.", self.engine_label)
-            });
+            }),
+            e => Some(format!("{}.", e.label())),
         }
-        if self.pos.is_stalemate() {
-            return Some("Remis (pat).".into());
+    }
+
+    /// Semua posisi partai dari awal sampai sekarang (untuk aturan pengulangan).
+    pub fn history(&self) -> Vec<Chess> {
+        let mut p = self.start.clone();
+        let mut h = Vec::with_capacity(self.moves.len() + 1);
+        h.push(p.clone());
+        for m in &self.moves {
+            p.play_unchecked(m);
+            h.push(p.clone());
         }
-        if self.pos.is_insufficient_material() {
-            return Some("Remis (materi tidak cukup).".into());
-        }
-        if self.pos.halfmoves() >= 100 {
-            return Some("Remis (aturan 50 langkah).".into());
-        }
-        None
+        h
     }
 
     fn result_tag(&self) -> &'static str {
@@ -517,6 +522,7 @@ impl App {
 
     pub fn ui_play(&mut self, ctx: &egui::Context) {
         self.play.engine_label = self.engine_short();
+        self.play.rules = self.settings.draw_rules;
         if self.play.retry_at.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
@@ -1073,6 +1079,11 @@ impl App {
                 .flatten()
             {
                 theme::pill(ui, &w, p.warn).on_hover_text(&w);
+            }
+            if self.play.game_over().is_none() {
+                if let Some(w) = crate::rules::warning(&self.play.history(), &self.play.rules) {
+                    theme::pill(ui, &w, p.warn).on_hover_text(&w);
+                }
             }
             if !self.play.premoves.is_empty() {
                 theme::pill(ui, &format!("Premove ×{}", self.play.premoves.len()), p.danger)

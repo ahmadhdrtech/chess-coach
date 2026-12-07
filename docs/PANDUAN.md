@@ -88,6 +88,22 @@ kartu bertab (**Pelatih / Posisi / Engine / Alat** di Analisis, **Pelatih / Petu
 tombol aksi selalu di dasar panel. Komentar posisi tampil per bagian (Posisi, Ancaman, Peluang,
 Plus/minus, Strategi) lewat chip — bukan ditumpuk ke bawah.
 
+### Aturan akhir partai (v5.4)
+
+Di **Analisis → kartu Alat → Aturan akhir partai** (juga di Pengaturan → Permainan & tampilan)
+kamu bisa mengatur kapan partai dianggap remis:
+
+- **Pengulangan posisi** — 3 kali (klaim, standar turnamen), 5 kali (otomatis FIDE), atau mati.
+  Posisi dihitung sama bila letak buah, giliran, hak rokade, dan en passant sama.
+- **Aturan langkah** — 50 langkah (klaim) atau 75 langkah (otomatis) tanpa makan buah dan tanpa
+  langkah pion, atau mati.
+- **Materi tidak cukup** — remis otomatis bila tidak ada pihak yang bisa memberi mat (Raja vs Raja,
+  Raja + Gajah/Kuda vs Raja, Gajah sewarna petak), atau diabaikan.
+
+Skakmat dan pat selalu mengakhiri partai. Aturan ini dipakai di tab Main (partai melawan engine
+berhenti dengan hasil remis) dan di papan Analisis (kotak "Partai berakhir"). Sebelum batasnya
+tercapai muncul peringatan, mis. "Posisi ini sudah muncul 2 kali".
+
 ### Variasi penjelasan: kartu langkah
 
 Penjelasan variasi (Jelaskan langkah terbaik, Bandingkan, Kenapa bukan langkah ini, jawaban

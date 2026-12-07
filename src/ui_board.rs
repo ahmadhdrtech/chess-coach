@@ -194,6 +194,18 @@ impl BoardState {
         &self.nodes[self.cur].pos
     }
 
+    /// Posisi dari awal sampai posisi sekarang (mengikuti cabang yang sedang dilihat).
+    pub fn history(&self) -> Vec<Chess> {
+        let mut out = Vec::new();
+        let mut n = Some(self.cur);
+        while let Some(i) = n {
+            out.push(self.nodes[i].pos.clone());
+            n = self.nodes[i].parent;
+        }
+        out.reverse();
+        out
+    }
+
     pub fn reset(&mut self, start: Chess) {
         self.nodes = vec![Node {
             parent: None,
@@ -1399,10 +1411,24 @@ impl App {
         let engine_on0 = self.board.engine_on;
         let eng_name = if self.engine_name.is_empty() { "Stockfish".to_string() } else { self.engine_name.clone() };
         // --- Engine ---
-        let status = if pos.is_checkmate() {
-            "Skakmat".to_string()
-        } else if pos.is_stalemate() {
-            "Pat (remis)".to_string()
+        let history = self.board.history();
+        let ending = crate::rules::ending(&history, &self.settings.draw_rules);
+        if let Some(e) = &ending {
+            let col = if e.is_draw() { pal.info } else { pal.accent };
+            theme::callout(ui, col, |ui| {
+                ui.label(theme::caps(format!("Partai berakhir · {}", e.result())).color(col));
+                ui.label(theme::bold(e.label()));
+                if e.is_draw() && !matches!(e, crate::rules::Ending::Stalemate) {
+                    ui.label(theme::small("Aturan ini bisa diubah di kartu Alat → Aturan akhir partai."));
+                }
+            });
+            ui.add_space(8.0);
+        } else if let Some(w) = crate::rules::warning(&history, &self.settings.draw_rules) {
+            theme::pill(ui, &w, pal.warn);
+            ui.add_space(6.0);
+        }
+        let status = if let Some(e) = &ending {
+            e.short().to_string()
         } else if !self.board.engine_on {
             "mati".to_string()
         } else {
@@ -2078,6 +2104,12 @@ impl App {
     }
 
     fn board_tools(&mut self, ui: &mut egui::Ui) {
+        ui.label(theme::caps("Aturan akhir partai"));
+        if crate::rules::rules_ui(ui, &mut self.settings.draw_rules) {
+            self.settings.save();
+        }
+        theme::divider(ui);
+        ui.label(theme::caps("Posisi & notasi"));
         ui.horizontal(|ui| {
             if ui.button("Posisi awal").clicked() {
                 self.board.reset(Chess::default());

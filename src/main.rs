@@ -32,6 +32,7 @@ mod online;
 mod openings;
 mod pieces;
 mod render;
+mod rules;
 mod report;
 mod theme;
 mod ui_archive;

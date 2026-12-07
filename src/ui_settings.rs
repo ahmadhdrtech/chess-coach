@@ -333,6 +333,11 @@ impl App {
                 ui.label(RichText::new("Panah: klik-kanan + seret (tanpa tombol = oranye, Shift = hijau, Ctrl = merah, Alt = biru). Klik kanan = tandai petak. Klik kiri = hapus anotasi.").weak().small());
 
                 ui.add_space(14.0);
+                ui.label(crate::theme::caps("Aturan akhir partai"));
+                if crate::rules::rules_ui(ui, &mut self.settings.draw_rules) {
+                    self.settings.save();
+                }
+                ui.add_space(14.0);
                 ui.label(crate::theme::caps("Tampilan"));
                 ui.horizontal(|ui| {
                     ui.label("Tema aplikasi:");

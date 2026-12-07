@@ -890,6 +890,7 @@ pub struct App {
     pub archive: crate::ui_archive::ArchiveState,
     pub progress: crate::ui_progress::ProgressState,
     pub rapor: crate::ui_rapor::RaporState,
+    pub koleksi: crate::ui_koleksi::KoleksiState,
     pub new_profile_name: String,
     pub show_profile_dialog: bool,
     /// Jendela "Dukung developer" (QRIS)
@@ -931,6 +932,7 @@ impl App {
             archive: Default::default(),
             progress: Default::default(),
             rapor: Default::default(),
+            koleksi: Default::default(),
             settings,
             db,
             db_error,
@@ -978,6 +980,7 @@ impl App {
         self.archive = Default::default();
         self.progress = Default::default();
         self.rapor = Default::default();
+        self.koleksi = Default::default();
         self.xp = None;
         self.board.koleksi_index = None;
         self.play.koleksi = None;

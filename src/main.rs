@@ -46,6 +46,7 @@ mod ui_play;
 mod ui_progress;
 mod ui_jalur;
 mod ui_jelajah;
+mod ui_koleksi;
 mod ui_rapor;
 mod xp;
 mod ui_settings;

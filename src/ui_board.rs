@@ -1361,6 +1361,16 @@ impl App {
                     }
                 {
                     self.board.hint.solved = true;
+                    // XP: menemukan sendiri = bukti analisis; petunjuk memotong setengah
+                    let h = &self.board.hint;
+                    let (amt, why) = match (h.attempts, h.stage) {
+                        (0, 0) => (10, "menemukan langkah terbaik sendiri"),
+                        (_, 0) => (6, "memperbaiki setelah salah"),
+                        (0, _) => (5, "menemukan langkah (dengan petunjuk)"),
+                        _ => (3, "memperbaiki (dengan petunjuk)"),
+                    };
+                    let key = format!("train:{}:{}", h.fen, crate::koleksi::today());
+                    self.gain(amt, why, &key);
                 } else {
                     let depth = self.settings.live_depth.max(14);
                     App::coach_wrong(
@@ -2825,6 +2835,14 @@ impl App {
                         ui.label(RichText::new("Akurasi").strong());
                         for acc in [r.accuracy_white, r.accuracy_black] {
                             ui.label(theme::number(format!("{:.1}", acc), 20.0, theme::accent()));
+                        }
+                        ui.end_row();
+                        ui.label(RichText::new("Performa setara").strong())
+                            .on_hover_text("Perkiraan rating dari kehilangan centipawn & persentase blunder di partai ini. Satu partai saja kurang akurat (±400); lihat Rapor untuk perkiraan dari banyak partai.");
+                        for white in [true, false] {
+                            let m = crate::rapor::game_metric(0, "", "", &r.info.result, r, white);
+                            let txt = if m.user_moves >= 8 { format!("≈ {:.0}", (m.elo() / 50.0).round() * 50.0) } else { "–".into() };
+                            ui.label(theme::bold(txt)).on_hover_text(format!("{:.0} cp rata-rata · {:.0}% blunder", m.acpl(), m.blunder_pct()));
                         }
                         ui.end_row();
                         for k in REVIEW_CLASSES {

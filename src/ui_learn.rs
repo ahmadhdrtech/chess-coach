@@ -79,7 +79,9 @@ pub struct LearnState {
     /// Petak/langkah yang disorot dari teks pelajaran (hover/klik pada notasi)
     pub text_hl: Vec<Square>,
     pub text_arrow: Option<(Square, Square)>,
+    /// Token notasi yang sedang disorot (untuk gaya chip)
     pub text_pin: bool,
+    pub text_token: String,
 }
 
 impl LearnState {
@@ -131,6 +133,10 @@ impl LearnState {
         self.preview = None;
         self.coach_note.clear();
         self.selected = None;
+        self.text_hl.clear();
+        self.text_arrow = None;
+        self.text_pin = false;
+        self.text_token.clear();
     }
 }
 
@@ -882,10 +888,21 @@ impl App {
                         && self.learn.explain_req.is_none()
                 })
                 .unwrap_or(false);
+        // Sorotan dari teks pelajaran (notasi yang diarahkan/diklik)
+        if let Some((f, t)) = self.learn.text_arrow {
+            arrows.push(board::Arrow { from: f, to: t, color: Color32::from_rgba_unmultiplied(240, 180, 60, 200), label: None });
+        }
+        let text_marks: Vec<(Square, Color32)> = self
+            .learn
+            .text_hl
+            .iter()
+            .map(|s| (*s, Color32::from_rgba_unmultiplied(240, 200, 70, 120)))
+            .collect();
         egui::CentralPanel::default().show(ctx, |ui| {
             let side = board::board_side(ui, 0.0, 30.0, 860.0);
             let view = BoardView {
                 id: "learn_course",
+                marks: text_marks.clone(),
                 flipped: base.turn() == Color::Black,
                 last_move: last,
                 selected: self.learn.selected,
@@ -1048,22 +1065,45 @@ impl App {
         ui.label(RichText::new(&lesson.title).size(18.0).strong());
         let n = lesson.steps.len();
         let si = self.learn.step.min(n.saturating_sub(1));
-        ui.add(
-            egui::ProgressBar::new((si + 1) as f32 / n.max(1) as f32).text(format!(
-                "Langkah {}/{}",
-                si + 1,
-                n
-            )),
-        );
+        ui.horizontal(|ui| {
+            ui.label(theme::small(format!("Langkah {} dari {}", si + 1, n)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.learn.xp_tries > 0 && !self.learn.xp_done {
+                    ui.label(theme::small(format!("{}× salah — coba lagi, perbaikan tetap dapat XP", self.learn.xp_tries)).color(theme::warn()));
+                }
+            });
+        });
+        let w = ui.available_width();
+        theme::progress(ui, (si + 1) as f32 / n.max(1) as f32, w, theme::accent());
         let Some(s) = lesson.steps.get(si) else {
             return;
         };
         let base = features::pos_from_fen(&s.fen).unwrap_or_default();
         ui.add_space(4.0);
         if !s.text.is_empty() {
-            theme::card(ui, |ui| {
-                ui.label(&s.text);
-            });
+            let active = self.learn.text_token.clone();
+            let (hover, clicked) = theme::card(ui, |ui| notation_text(ui, &s.text, &base, &active));
+            match hover {
+                Some((w, sqs, arrow)) => {
+                    if clicked {
+                        // klik = sematkan / lepas
+                        self.learn.text_pin = !(self.learn.text_pin && self.learn.text_token == w);
+                    }
+                    if clicked || !self.learn.text_pin {
+                        self.learn.text_token = w;
+                        self.learn.text_hl = sqs;
+                        self.learn.text_arrow = arrow;
+                    }
+                }
+                None => {
+                    if !self.learn.text_pin {
+                        self.learn.text_token.clear();
+                        self.learn.text_hl.clear();
+                        self.learn.text_arrow = None;
+                    }
+                }
+            }
+            ui.label(theme::small("Arahkan kursor ke notasi berwarna untuk melihatnya di papan; klik untuk menyematkan."));
         }
         ui.add_space(4.0);
         match s.kind.as_str() {
@@ -1135,7 +1175,7 @@ impl App {
                 }
                 if self.learn.find_ok == Some(true) && !s.after.is_empty() {
                     theme::coach_bubble(ui, theme::accent(), |ui| {
-                        ui.label(&s.after);
+                        let _ = notation_text(ui, &s.after, &base, "");
                     });
                 }
                 ui.horizontal(|ui| {
@@ -1296,4 +1336,113 @@ impl App {
             }
         });
     }
+}
+
+
+/// Arti sebuah kata di teks pelajaran: petak ("c5") atau langkah ("6.cxd4", "...O-O", "Bxh7+").
+/// Mengembalikan (petak yang disorot, panah) relatif terhadap posisi `pos`.
+pub fn notation_target(word: &str, pos: &Chess) -> Option<(Vec<Square>, Option<(Square, Square)>)> {
+    let w = word.trim_matches(|c: char| ",.;:()!?\"'«»“”‘’[]".contains(c));
+    // buang nomor langkah: "6.", "6...", "6…"
+    let core = w
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .trim_start_matches('.')
+        .trim_start_matches('.')
+        .trim_start_matches('.')
+        .trim_start_matches('…');
+    if core.is_empty() {
+        return None;
+    }
+    // petak tunggal
+    if core.len() == 2 {
+        if let Ok(sq) = core.parse::<Square>() {
+            return Some((vec![sq], None));
+        }
+    }
+    let san_txt = core.trim_end_matches(['+', '#', '!', '?']);
+    if san_txt.len() < 2 || san_txt.chars().all(|c| c.is_ascii_lowercase()) && san_txt.len() > 2 {
+        return None;
+    }
+    let san: shakmaty::san::San = san_txt.parse().ok()?;
+    // langkah yang sah di posisi ini → panah
+    if let Ok(m) = san.to_move(pos) {
+        let (f, t) = board::move_squares(&m);
+        return Some((vec![t], Some((f, t))));
+    }
+    // langkah dari masa lalu/masa depan → sorot petak tujuannya saja
+    match san {
+        shakmaty::san::San::Normal { to, .. } => Some((vec![to], None)),
+        shakmaty::san::San::Castle(side) => {
+            let back = if pos.turn() == Color::White { shakmaty::Rank::First } else { shakmaty::Rank::Eighth };
+            let file = if side == shakmaty::CastlingSide::KingSide { shakmaty::File::G } else { shakmaty::File::C };
+            Some((vec![Square::from_coords(file, back)], None))
+        }
+        _ => None,
+    }
+}
+
+/// Tampilkan teks pelajaran dengan notasi yang bisa diarahkan/diklik: petak dan langkah disorot
+/// di papan. Mengembalikan sorotan (hover) dan apakah sebuah notasi diklik.
+pub fn notation_text(ui: &mut egui::Ui, text: &str, pos: &Chess, active: &str) -> (Option<(String, Vec<Square>, Option<(Square, Square)>)>, bool) {
+    let p = theme::pal();
+    let mut hover = None;
+    let mut clicked = false;
+    for (pi, para) in text.split('\n').enumerate() {
+        if pi > 0 {
+            ui.add_space(4.0);
+        }
+        if para.trim().is_empty() {
+            continue;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(4.0, 2.0);
+            // "d5/e5" → dua notasi dipisah garis miring
+            let words: Vec<String> = para
+                .split(' ')
+                .flat_map(|w| {
+                    let parts: Vec<&str> = w.split('/').collect();
+                    if parts.len() > 1 && parts.iter().all(|x| notation_target(x, pos).is_some()) {
+                        let mut v = Vec::new();
+                        for (i, x) in parts.iter().enumerate() {
+                            if i > 0 {
+                                v.push("/".to_string());
+                            }
+                            v.push(x.to_string());
+                        }
+                        v
+                    } else {
+                        vec![w.to_string()]
+                    }
+                })
+                .collect();
+            for word in words.iter().map(|w| w.as_str()) {
+                if word.is_empty() {
+                    continue;
+                }
+                match notation_target(word, pos) {
+                    Some((sqs, arrow)) => {
+                        let on = active == word;
+                        let rt = RichText::new(word)
+                            .color(if on { p.on_accent } else { p.accent_hi })
+                            .background_color(if on { p.accent } else { p.accent_soft })
+                            .strong();
+                        let r = ui
+                            .add(egui::Label::new(rt).sense(egui::Sense::click()))
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if r.hovered() {
+                            hover = Some((word.to_string(), sqs.clone(), arrow));
+                        }
+                        if r.clicked() {
+                            hover = Some((word.to_string(), sqs, arrow));
+                            clicked = true;
+                        }
+                    }
+                    None => {
+                        ui.label(word);
+                    }
+                }
+            }
+        });
+    }
+    (hover, clicked)
 }

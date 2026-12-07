@@ -80,14 +80,16 @@ impl App {
             .show(ctx, |ui| self.stats_body(ui));
     }
 
-    fn stats_body(&mut self, ui: &mut egui::Ui) {
+    /// Isi statistik kesalahan tanpa kepala halaman (dipakai di Rapor › Kesalahan).
+    pub fn stats_body(&mut self, ui: &mut egui::Ui) {
+        if !self.stats.loaded || self.stats.dirty {
+            self.reload_stats();
+        }
         let mut changed = false;
         let mut view = self.stats.view;
-        theme::page_header(
-            ui,
-            "Statistik Kesalahan",
-            "Kenapa kamu kalah: kategori, fase, motif, dan kesalahan terbesar dari partai yang sudah direview.",
-            |ui| {
+        ui.horizontal(|ui| {
+            ui.label(theme::caps("Kesalahan dari partai yang sudah direview"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("⟳").on_hover_text("Muat ulang").clicked() {
                     changed = true;
                 }
@@ -97,8 +99,9 @@ impl App {
                     self.stats.filter.last_games = n;
                     changed = true;
                 }
-            },
-        );
+            });
+        });
+        ui.add_space(8.0);
         if changed {
             self.reload_stats();
         }

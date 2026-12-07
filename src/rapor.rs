@@ -296,9 +296,10 @@ pub struct Report {
 
 /// Peta nilai ke 0–100: `at_target` → 50, `at_next` (target rentang berikutnya) → 85.
 /// `higher_better` = nilai lebih besar lebih baik.
-fn scale(v: f64, target: f64, next: f64, higher_better: bool) -> f64 {
-    let (v, t, n) = if higher_better { (v, target, next) } else { (-v, -target, -next) };
-    let step = (n - t).abs().max(1e-6);
+fn scale(v: f64, target: f64, next: f64, prev: f64, higher_better: bool) -> f64 {
+    let (v, t) = if higher_better { (v, target) } else { (-v, -target) };
+    // jarak antar-rentang; untuk rentang teratas/terbawah pakai jarak ke tetangga yang ada
+    let step = (next - target).abs().max((target - prev).abs()).max(1e-3);
     (50.0 + 35.0 * (v - t) / step).clamp(0.0, 100.0)
 }
 
@@ -340,6 +341,7 @@ pub fn build(metrics: &[GameMetric]) -> Report {
     let c = curriculum();
     let band = &c.bands[r.band.min(c.bands.len() - 1)];
     let next = &c.bands[(r.band + 1).min(c.bands.len() - 1)];
+    let prev = &c.bands[r.band.saturating_sub(1)];
     let n = metrics.len() as f64;
 
     // --- Pembukaan: akurasi fase pembukaan + hasil per pembukaan ---
@@ -370,7 +372,7 @@ pub fn build(metrics: &[GameMetric]) -> Report {
     let mut domains = Vec::new();
     match mean(&open_acc) {
         Some(a) => {
-            let sc = scale(a, band.targets.opening_acc, next.targets.opening_acc, true);
+            let sc = scale(a, band.targets.opening_acc, next.targets.opening_acc, prev.targets.opening_acc, true);
             let worst = r
                 .openings
                 .iter()
@@ -406,13 +408,13 @@ pub fn build(metrics: &[GameMetric]) -> Report {
 
     // --- Taktik: kesalahan taktik serius per partai ---
     let tac = metrics.iter().map(|m| m.tactic_err as f64).sum::<f64>() / n;
-    let sc = scale(tac, band.targets.tactic_err, next.targets.tactic_err, false);
+    let sc = scale(tac, band.targets.tactic_err, next.targets.tactic_err, prev.targets.tactic_err, false);
     domains.push(Domain {
         key: "tactics",
         title: "Taktik",
         mentor: "lompa",
         score: sc,
-        value_text: format!("{:.1}/partai", tac),
+        value_text: format!("{:.1}", tac),
         target_text: format!("≤ {:.1}", band.targets.tactic_err),
         status: status_of(sc),
         evidence: format!("{:.1} kesalahan taktik serius per partai (buah menggantung, ancaman terlewat, taktik dilewatkan).", tac),
@@ -425,7 +427,7 @@ pub fn build(metrics: &[GameMetric]) -> Report {
     match mean(&mg) {
         Some(a) => {
             let pos = metrics.iter().map(|m| m.positional_err as f64).sum::<f64>() / n;
-            let sc = scale(a, band.targets.middlegame_acc, next.targets.middlegame_acc, true);
+            let sc = scale(a, band.targets.middlegame_acc, next.targets.middlegame_acc, prev.targets.middlegame_acc, true);
             domains.push(Domain {
                 key: "strategy",
                 title: "Strategi",
@@ -448,7 +450,7 @@ pub fn build(metrics: &[GameMetric]) -> Report {
     r.eg_converted = metrics.iter().filter(|m| m.endgame_winning && m.score == Some(1.0)).count();
     match mean(&eg) {
         Some(a) => {
-            let mut sc = scale(a, band.targets.endgame_acc, next.targets.endgame_acc, true);
+            let mut sc = scale(a, band.targets.endgame_acc, next.targets.endgame_acc, prev.targets.endgame_acc, true);
             let mut ev = format!("Akurasi endgame {:.0}% di {} partai.", a, eg.len());
             if r.eg_winning >= 2 {
                 let conv = r.eg_converted as f64 / r.eg_winning as f64;
@@ -475,13 +477,13 @@ pub fn build(metrics: &[GameMetric]) -> Report {
 
     // --- Keselamatan raja ---
     let king = metrics.iter().map(|m| m.king_err as f64).sum::<f64>() / n;
-    let sc = scale(king, band.targets.king_err, next.targets.king_err, false);
+    let sc = scale(king, band.targets.king_err, next.targets.king_err, prev.targets.king_err, false);
     domains.push(Domain {
         key: "king",
         title: "Keselamatan raja",
         mentor: "wira",
         score: sc,
-        value_text: format!("{:.2}/partai", king),
+        value_text: format!("{:.2}", king),
         target_text: format!("≤ {:.2}", band.targets.king_err),
         status: status_of(sc),
         evidence: format!("{:.2} kesalahan keselamatan raja / membiarkan mat per partai.", king),

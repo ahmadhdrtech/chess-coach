@@ -854,10 +854,16 @@ pub fn page_frame() -> egui::Frame {
 
 /// Bagi sisa area menjadi kolom berlebar tetap (berbobot) dengan jarak `gap`.
 /// Setiap kolom terpotong pada lebarnya sendiri sehingga tidak mendorong kolom lain.
-pub fn columns(ui: &mut egui::Ui, weights: &[f32], gap: f32, mut add: impl FnMut(usize, &mut egui::Ui)) {
+pub fn columns(ui: &mut egui::Ui, weights: &[f32], gap: f32, add: impl FnMut(usize, &mut egui::Ui)) {
+    let h = ui.available_height();
+    columns_h(ui, weights, gap, h, add)
+}
+
+/// Seperti [`columns`], tetapi dengan tinggi baris tetap `h` (untuk beberapa baris kolom).
+pub fn columns_h(ui: &mut egui::Ui, weights: &[f32], gap: f32, h: f32, mut add: impl FnMut(usize, &mut egui::Ui)) {
     let total: f32 = weights.iter().sum();
     let avail_w = ui.available_width();
-    let h = ui.available_height();
+    let h = h.min(ui.available_height()).max(0.0);
     let w = avail_w - gap * (weights.len() as f32 - 1.0);
     let origin = ui.cursor().min;
     let mut x = origin.x;

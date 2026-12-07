@@ -153,8 +153,10 @@ def extras(cx, cy, s, items, top):
             for i, r in enumerate((3.5, 5, 7)):
                 out.append(f'<circle cx="{cx+38*s+i*10*s:.1f}" cy="{top+14-i*12*s:.1f}" r="{r*s:.1f}" fill="#ffffff" stroke="{INK}" stroke-width="2.5"/>')
         elif it == "zzz":
-            for i, sz in enumerate((14, 18, 23)):
-                out.append(f'<text x="{cx+34*s+i*11*s:.1f}" y="{top+16-i*15*s:.1f}" font-family="Poppins, DejaVu Sans, sans-serif" font-weight="700" font-size="{sz}" fill="#9fb8e8" stroke="{INK}" stroke-width="1.2">z</text>')
+            # huruf Z digambar sebagai garis (renderer aplikasi tidak memuat font untuk SVG)
+            for i, sz in enumerate((9, 12, 15)):
+                x, y = cx + 34 * s + i * 12 * s, top + 8 - i * 15 * s
+                out.append(f'<path d="M{x:.1f} {y:.1f} h{sz} l{-sz} {sz} h{sz}" fill="none" stroke="#9fb8e8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>')
     return out
 
 
@@ -288,6 +290,15 @@ def main():
             with open(os.path.join(OUT, f"{name}_{expr}.svg"), "w") as fh:
                 fh.write(character(name, expr))
             n += 1
+    # Data Rust: semua SVG di-embed ke aplikasi (src/mascot_data.rs)
+    rs = os.path.join(os.path.dirname(__file__), "..", "src", "mascot_data.rs")
+    with open(rs, "w") as fh:
+        fh.write("// Dibuat otomatis oleh tools/mascots.py — jangan diedit manual.\n")
+        fh.write("pub const SVGS: &[(&str, &str)] = &[\n")
+        for name in CHARS:
+            for expr in EXPRS:
+                fh.write(f'    ("{name}_{expr}", include_str!("../assets/mascot/{name}_{expr}.svg")),\n')
+        fh.write("];\n")
     print(f"{n} file ditulis ke {os.path.abspath(OUT)}")
 
 

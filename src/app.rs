@@ -856,6 +856,8 @@ pub enum Tab {
     Progress,
     Archive,
     Stats,
+    /// Rapor = Progres + Statistik dalam satu halaman
+    Report,
     Settings,
 }
 
@@ -887,6 +889,7 @@ pub struct App {
     pub learn: crate::ui_learn::LearnState,
     pub archive: crate::ui_archive::ArchiveState,
     pub progress: crate::ui_progress::ProgressState,
+    pub rapor: crate::ui_rapor::RaporState,
     pub new_profile_name: String,
     pub show_profile_dialog: bool,
     /// Jendela "Dukung developer" (QRIS)
@@ -925,6 +928,7 @@ impl App {
             learn: Default::default(),
             archive: Default::default(),
             progress: Default::default(),
+            rapor: Default::default(),
             settings,
             db,
             db_error,
@@ -1481,6 +1485,18 @@ impl eframe::App for App {
             });
         }
 
+        // Progres & Statistik kini bagian dari Rapor
+        match self.tab {
+            Tab::Progress => {
+                self.rapor.view = 1;
+                self.tab = Tab::Report;
+            }
+            Tab::Stats => {
+                self.rapor.view = 2;
+                self.tab = Tab::Report;
+            }
+            _ => {}
+        }
         match self.tab {
             Tab::Play => self.ui_play(ctx),
             Tab::Analysis => self.ui_board(ctx),
@@ -1488,6 +1504,7 @@ impl eframe::App for App {
             Tab::Archive => self.ui_archive(ctx),
             Tab::Stats => self.ui_stats(ctx),
             Tab::Progress => self.ui_progress(ctx),
+            Tab::Report => self.ui_rapor(ctx),
             Tab::Settings => self.ui_settings(ctx),
         }
         self.show_toast(ctx);
@@ -1573,13 +1590,12 @@ impl App {
             ui.add_space(2.0);
         }
         let (_, due) = self.db.as_ref().map(|d| d.drill_counts()).unwrap_or((0, 0));
-        let items: [(Tab, &str, &str, Option<usize>); 7] = [
+        let items: [(Tab, &str, &str, Option<usize>); 6] = [
             (Tab::Play, "♟", "Main", None),
             (Tab::Analysis, "🔍", "Analisis", None),
             (Tab::Learn, "🎓", "Belajar", Some(due.max(0) as usize)),
-            (Tab::Progress, "📈", "Progres", None),
+            (Tab::Report, "📈", "Rapor", None),
             (Tab::Archive, "📁", "Arsip", None),
-            (Tab::Stats, "📊", "Statistik", None),
             (Tab::Settings, "⚙", "Pengaturan", None),
         ];
         ui.spacing_mut().item_spacing.y = 3.0;

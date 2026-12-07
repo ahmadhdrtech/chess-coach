@@ -57,6 +57,15 @@ Karakter: **Bidu** (sahabatmu), **Lompa** (taktik), **Dirga** (strategi), **Tegu
 
 Belajar › Pembukaan dibuka dalam mode **penjelajah posisi** (gaya lichess.org/opening): mainkan langkah di papan atau klik langkah berikutnya. Nama pembukaan muncul setelah posisinya tercapai, lengkap dengan ide dari Sri bila ada. Bar menunjukkan berapa banyak varian bernama yang bercabang dari tiap langkah (ukuran "seberapa teoretis"), kolom kanan = berapa kali langkah itu muncul di partaimu. Tombol: **Ulangi baris ini** (kuis), **Main dari sini**, **Titik latihan**. **Daftar nama ▸** membuka daftar keluarga pembukaan seperti sebelumnya.
 
+### Tur bertahap di papan (v5.5.1)
+
+Membuka keluarga pembukaan (mis. Sicilian Defense) kini memulai **tur bertahap**: penjelasan dipotong per 1–2 kalimat dan dibawakan mentor (Sri untuk ide, Dirga untuk struktur & rencana, Lompa untuk taktik & jebakan, Pak Wira untuk kesalahan umum). Papan mengikuti setiap potongan:
+- langkah bernomor di teks (`2.Nf3`, `3.d4 cxd4 4.Nxd4`) dimainkan dan dianimasikan; langkah lawan yang dilewati teks diisi langkah buku yang paling umum (ditandai dalam kurung);
+- alternatif yang tidak dipilih (`1...e5` di Sicilian) digambar panah merah di posisi asalnya, berdampingan dengan langkah yang benar-benar dipilih;
+- rencana (`f3, Qd2, g4-g5`, `...a6`, rute Kuda `b1-d2-f1-g3`) digambar panah biru (Putih) / oranye (Hitam); rantai pion (`d4-e5`) dan petak penting disorot kuning; "file c" disorot satu kolom.
+
+Tombol **◀ Sebelumnya · ↻ Putar ulang · Lanjut ▶** (atau ← →), chip bagian untuk melompat, dan **📖 Baca semua** untuk teks lengkap + daftar varian. Langkah pelajaran Middlegame & Endgame juga dibawakan mentor sesuai kursusnya.
+
 ### Pelajaran interaktif (v5.5)
 
 Notasi di teks pelajaran (langkah seperti `6.cxd4`, `...O-O`, atau petak seperti `c5`) berwarna; arahkan kursor untuk menyorotnya di papan (langkah yang sah di posisi itu digambar sebagai panah), klik untuk menyematkan.

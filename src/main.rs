@@ -38,6 +38,7 @@ mod render;
 mod rules;
 mod report;
 mod theme;
+mod tur;
 mod ui_archive;
 mod ui_board;
 mod ui_drill;
@@ -51,6 +52,7 @@ mod ui_rapor;
 mod xp;
 mod ui_settings;
 mod ui_stats;
+mod ui_tur;
 
 use eframe::egui;
 

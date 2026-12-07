@@ -82,6 +82,12 @@ pub struct LearnState {
     /// Token notasi yang sedang disorot (untuk gaya chip)
     pub text_pin: bool,
     pub text_token: String,
+    /// Tur bertahap keluarga pembukaan
+    pub tour: crate::ui_tur::TourState,
+    /// Potongan teks langkah pelajaran yang sedang dibacakan (penjelasan bertahap)
+    pub chunk: usize,
+    pub chunk_marks: Vec<Square>,
+    pub chunk_arrows: Vec<(Square, Square, Color32)>,
 }
 
 impl LearnState {
@@ -91,6 +97,7 @@ impl LearnState {
         self.family = Some(family.to_string());
         self.opening = None;
         self.var_filter.clear();
+        self.tour.read = false;
     }
 
     pub fn on_explain(&mut self, id: u64, lines: &[PvLine]) {
@@ -137,6 +144,9 @@ impl LearnState {
         self.text_arrow = None;
         self.text_pin = false;
         self.text_token.clear();
+        self.chunk = 0;
+        self.chunk_marks.clear();
+        self.chunk_arrows.clear();
     }
 }
 
@@ -207,6 +217,11 @@ impl App {
         if self.learn.opening.is_none() && self.learn.family.is_none() && self.learn.ex_mode == 0 {
             self.learn_explorer(ctx);
             return;
+        }
+        if let (Some(fam), None, false) = (self.learn.family.clone(), self.learn.opening, self.learn.tour.read) {
+            if self.learn_family_tour(ctx, &fam) {
+                return;
+            }
         }
         let book = openings::book();
         // Posisi papan untuk varian terpilih
@@ -435,6 +450,11 @@ impl App {
         }
         ui.label(RichText::new(&fam_name).size(20.0).strong());
         let cont = content::content();
+        if cont.family_for(&fam_name).is_some()
+            && theme::primary_button(ui, "▶ Tur bertahap di papan", ui.available_width()).clicked()
+        {
+            self.learn.tour.read = false;
+        }
         if let Some(f) = cont.family_for(&fam_name) {
             theme::card(ui, |ui| {
                 ui.label(RichText::new("Ide utama").strong());
@@ -892,12 +912,21 @@ impl App {
         if let Some((f, t)) = self.learn.text_arrow {
             arrows.push(board::Arrow { from: f, to: t, color: Color32::from_rgba_unmultiplied(240, 180, 60, 200), label: None });
         }
-        let text_marks: Vec<(Square, Color32)> = self
+        for (a, b, c) in &self.learn.chunk_arrows {
+            arrows.push(board::Arrow { from: *a, to: *b, color: *c, label: None });
+        }
+        let mut text_marks: Vec<(Square, Color32)> = self
             .learn
-            .text_hl
+            .chunk_marks
             .iter()
-            .map(|s| (*s, Color32::from_rgba_unmultiplied(240, 200, 70, 120)))
+            .map(|s| (*s, Color32::from_rgba_unmultiplied(240, 200, 70, 90)))
             .collect();
+        text_marks.extend(
+            self.learn
+                .text_hl
+                .iter()
+                .map(|s| (*s, Color32::from_rgba_unmultiplied(240, 200, 70, 140))),
+        );
         egui::CentralPanel::default().show(ctx, |ui| {
             let side = board::board_side(ui, 0.0, 30.0, 860.0);
             let view = BoardView {
@@ -1082,7 +1111,75 @@ impl App {
         ui.add_space(4.0);
         if !s.text.is_empty() {
             let active = self.learn.text_token.clone();
-            let (hover, clicked) = theme::card(ui, |ui| notation_text(ui, &s.text, &base, &active));
+            // Mentor sesuai kursus menjelaskan langkah ini
+            let course = &cont.courses[ci];
+            let who = match (course.id.as_str(), course.category.as_str()) {
+                (id, _) if id.contains("taktik") => crate::mascot::Who::Lompa,
+                (_, "endgame") => crate::mascot::Who::Teguh,
+                (id, _) if id.starts_with("eg") => crate::mascot::Who::Teguh,
+                _ => crate::mascot::Who::Dirga,
+            };
+            let mood = match s.kind.as_str() {
+                "find" if self.learn.find_ok == Some(true) => crate::mascot::Mood::Bangga,
+                "find" if self.learn.find_ok == Some(false) => crate::mascot::Mood::Bertekad,
+                "find" => crate::mascot::Mood::Berpikir,
+                _ => crate::mascot::Mood::Senang,
+            };
+            // Penjelasan bertahap: teks dipotong 1–2 kalimat; papan menyorot isi potongan saat ini
+            let secs = [crate::tur::Section { heading: "", text: &s.text, who, mood, side: None, advance: false }];
+            let parts = crate::tur::build_from(&secs, base.clone(), &[]);
+            let nparts = parts.len().max(1);
+            let ck = self.learn.chunk.min(nparts - 1);
+            self.learn.chunk_marks = parts.get(ck).map(|p| {
+                let mut v = p.marks.clone();
+                for fl in &p.files {
+                    for r in shakmaty::Rank::ALL {
+                        v.push(Square::from_coords(*fl, r));
+                    }
+                }
+                v
+            }).unwrap_or_default();
+            self.learn.chunk_arrows = parts
+                .get(ck)
+                .map(|p| {
+                    p.arrows
+                        .iter()
+                        .map(|(a, b, k)| {
+                            let c = match k {
+                                crate::tur::ArrowKind::White => Color32::from_rgba_unmultiplied(70, 140, 220, 190),
+                                crate::tur::ArrowKind::Black => Color32::from_rgba_unmultiplied(235, 150, 60, 190),
+                                crate::tur::ArrowKind::Alt => Color32::from_rgba_unmultiplied(220, 80, 70, 170),
+                            };
+                            (*a, *b, c)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let (hover, clicked) = theme::card(ui, |ui| {
+                let mut out = (None, false);
+                ui.horizontal_top(|ui| {
+                    crate::mascot::show(ui, who, mood, 56.0).on_hover_text(format!("{} · {}", who.name(), who.role()));
+                    let w = ui.available_width();
+                    ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(theme::caps(who.name()).color(who.color()));
+                            if nparts > 1 {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(theme::small(format!("{} / {}", ck + 1, nparts)));
+                                });
+                            }
+                        });
+                        // potongan sebelumnya diringkas redup, potongan sekarang tegas
+                        for (k, p) in parts.iter().enumerate().take(ck) {
+                            let _ = k;
+                            ui.add(egui::Label::new(theme::small(&p.text)).wrap());
+                        }
+                        let cur_text = parts.get(ck).map(|p| p.text.clone()).unwrap_or_else(|| s.text.clone());
+                        out = notation_text(ui, &cur_text, &base, &active);
+                    });
+                });
+                out
+            });
             match hover {
                 Some((w, sqs, arrow)) => {
                     if clicked {
@@ -1300,13 +1397,25 @@ impl App {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(si > 0, egui::Button::new("◀ Sebelumnya"))
+                .add_enabled(si > 0 || self.learn.chunk > 0, egui::Button::new("◀ Sebelumnya"))
                 .clicked()
             {
-                self.learn.step = si - 1;
-                self.learn.reset_step();
+                if self.learn.chunk > 0 {
+                    self.learn.chunk -= 1;
+                } else {
+                    self.learn.step = si - 1;
+                    self.learn.reset_step();
+                }
             }
-            if si + 1 < n {
+            let more_text = crate::tur::chunks(&s.text).len() > self.learn.chunk + 1;
+            if more_text {
+                if theme::primary_button(ui, "Lanjut penjelasan ▶", 200.0).clicked() {
+                    self.learn.chunk += 1;
+                    self.learn.text_pin = false;
+                    self.learn.text_hl.clear();
+                    self.learn.text_arrow = None;
+                }
+            } else if si + 1 < n {
                 if theme::primary_button(ui, "Lanjut ▶", 160.0).clicked() {
                     self.learn.step = si + 1;
                     self.learn.reset_step();
@@ -1352,6 +1461,16 @@ pub fn notation_target(word: &str, pos: &Chess) -> Option<(Vec<Square>, Option<(
         .trim_start_matches('…');
     if core.is_empty() {
         return None;
+    }
+    // "g4-g5", "b5-b4": rencana pion dari → ke
+    if let Some((a, b)) = core.split_once('-') {
+        if a != "O" {
+            let x = a.get(a.len().saturating_sub(2)..).and_then(|t| t.parse::<Square>().ok());
+            let y = b.get(..2).and_then(|t| t.parse::<Square>().ok());
+            if let (Some(x), Some(y)) = (x, y) {
+                return Some((vec![y], Some((x, y))));
+            }
+        }
     }
     // petak tunggal
     if core.len() == 2 {

@@ -34,9 +34,46 @@ Petunjuk dibuka satu per satu, jawaban tidak langsung diberikan:
 Kalau langkahmu salah, pelatih menunjukkan balasan lawan dan apa yang rusak di papan (penjaga yang pergi, buah yang jadi tak terjaga, ancaman yang diabaikan, materi yang hilang) — tanpa persentase dan tanpa membuka jawaban. Lalu kamu coba lagi.
 Di Analisis: tombol **🎯 Latih posisi ini** (baris engine disembunyikan). Di Review: **❓ Kenapa salah? (di papan)** dan **🎯 Cari sendiri**.
 
+### Rapor (v5.5) — menggantikan menu Progres & Statistik
+
+Menu **Rapor** punya empat tab: **Ringkasan**, **Rencana**, **Kesalahan** (isi menu Statistik lama), dan **Perkembangan**.
+
+- **Perkiraan rating** dari partai yang sudah direview (maks. 20 terakhir): gabungan rata-rata kehilangan centipawn (evaluasi dibatasi ±1000) dan persentase blunder (>100 cp). Kalibrasinya ditarik dari dua titik data analisis 336 juta langkah blitz: kelompok 800–899 rata-rata 85,6 cp & 24,6% blunder, kelompok 2800–2899 rata-rata 29,2 cp & 7,3%. Satu partai saja lemah sebagai penduga (R² ≈ 0,05–0,07 di data Lichess), jadi angka selalu disertai rentang yang menyempit seiring jumlah partai. Di Review, baris **Performa setara** menunjukkan perkiraan untuk satu partai itu.
+- **Penilaian per fase**: Pembukaan (akurasi 10–12 langkah pertama + hasil per pembukaan), Taktik (kesalahan taktik serius per partai), Strategi (akurasi middlegame), Endgame (akurasi + berapa posisi menang yang berhasil dimenangkan), Keselamatan raja. Setiap fase dibandingkan dengan target rentang ratingmu: **Kuat / Cukup / Perlu latihan**.
+- **Simpulan** otomatis: prioritas pertama, pembukaan yang belum menghasilkan, keunggulan yang lepas di endgame, kekuatanmu, dan apa yang perlu berubah untuk naik ke rentang berikutnya.
+- **Kurikulum per rentang rating** ada di `assets/content/curriculum.json` (7 rentang: Pemula, Kelas E–A, Expert+). Kelas mengikuti USCF, urutan endgame mengikuti Silman's Complete Endgame Course, tingkat taktik mengikuti Steps Method; target akurasi per fase adalah aturan praktis Chess Coach. Berkas bisa diedit tanpa kompilasi ulang dari kode (di-embed saat build).
+
+### Belajar › Jalur (v5.5)
+
+Halaman pertama Belajar. Empat unit — **Pembukaan** (Sri, Ratu), **Taktik** (Lompa, Kuda), **Strategi** (Dirga, Gajah), **Endgame** (Teguh, Benteng) — berisi pelajaran untuk rentang ratingmu, didahului pelajaran dasar yang belum kamu selesaikan. Unit yang menjadi prioritas di Rapor diberi bingkai. Panel kanan: **antrian perbaikan** (kesalahan lama di drill, titik latihan jatuh tempo, partai belum direview). Kesalahan yang dibiarkan lebih dari seminggu "diambil" Bayang sampai kamu memperbaikinya. **Duel Bayang** = main melawan engine sesuai rentangmu lalu review partainya.
+
+### XP, Bidu, dan karakter (v5.5)
+
+XP hanya datang dari **bukti belajar**: langkah pelajaran benar tanpa bantuan (+10), benar setelah salah = memperbaiki (+6), pelajaran tuntas (+20), kesalahan lama di drill benar tanpa bantuan (+12), menemukan langkah sendiri di Analisis › Latih posisi ini (+10, dengan petunjuk setengahnya), partai direview (+15), titik latihan dipertahankan (+15), catatan analisis pertama di Koleksi (+5). **Main tanpa review tidak memberi XP.** Target harian 60 XP; streak = hari berturut-turut target tercapai. Bidu (pion) maju dari baris 2 ke 8 lalu promosi.
+
+Karakter: **Bidu** (sahabatmu), **Lompa** (taktik), **Dirga** (strategi), **Teguh** (endgame), **Sri** (pembukaan), **Pak Wira** (keselamatan raja), dan **Bayang** (rival). Semua desain orisinal; SVG dibuat oleh `tools/mascots.py` (7 karakter × 9 ekspresi).
+
+### Penjelajah pembukaan (v5.5)
+
+Belajar › Pembukaan dibuka dalam mode **penjelajah posisi** (gaya lichess.org/opening): mainkan langkah di papan atau klik langkah berikutnya. Nama pembukaan muncul setelah posisinya tercapai, lengkap dengan ide dari Sri bila ada. Bar menunjukkan berapa banyak varian bernama yang bercabang dari tiap langkah (ukuran "seberapa teoretis"), kolom kanan = berapa kali langkah itu muncul di partaimu. Tombol: **Ulangi baris ini** (kuis), **Main dari sini**, **Titik latihan**. **Daftar nama ▸** membuka daftar keluarga pembukaan seperti sebelumnya.
+
+### Pelajaran interaktif (v5.5)
+
+Notasi di teks pelajaran (langkah seperti `6.cxd4`, `...O-O`, atau petak seperti `c5`) berwarna; arahkan kursor untuk menyorotnya di papan (langkah yang sah di posisi itu digambar sebagai panah), klik untuk menyematkan.
+
+### Koleksi variasi & ujung variasi (v5.5)
+
+Di Analisis › **Engine**: ☆ menyimpan satu baris engine ke Koleksi (posisi, langkah, evaluasi, kedalaman, nama engine), **☆ Simpan n variasi** menyimpan semuanya, **⚑ Titik latihan** menyimpan posisi saat ini, dan ▾ membuka **ujung variasi**: papan kecil posisi terakhir variasi, materi kedua sisi, struktur pion, dan arti evaluasinya. **▶ Telusuri sampai ujung** memainkan seluruh variasi di papan sehingga engine langsung menganalisis posisi ujungnya.
+
+Koleksi bisa dijelajah seperti Jelajah (sumber **Koleksiku**) dan dikelola di **Arsip › Koleksi variasi** (judul, folder, catatan, buka di Analisis, main dari sini).
+
+### Main: Mulai dari & lawan bervariasi (v5.5)
+
+Panel Main kini berupa seksi yang bisa dilipat. **Mulai dari**: posisi awal, **pembukaan** pilihan (cari nama; partai dimulai setelah langkah teorinya), atau **titik latihan** dari Koleksi (dikelompokkan per folder; jatuh tempo ditandai). Hasil latihan dari titik latihan dijadwalkan ulang 1-3-7-14-30 hari. **Pembukaan lawan: Bervariasi** — selama posisi masih ada di buku 3.800 varian, lawan memilih langkah buku secara acak berbobot (level tinggi hanya baris utama), sehingga pembukaan berbeda di setiap partai.
+
 ### Progres & Rencana
 
-Menu **Progres**: target harian (drill/partai/pelajaran), rencana belajar otomatis dari kelemahanmu (kategori, motif, pembukaan dengan hasil terburuk, partai belum direview, area fokus pilihanmu), akurasi per minggu, perubahan per kategori (10 partai terbaru vs 10 sebelumnya), penguasaan drill, progres pelajaran, statistik pembukaanmu, dan menu latihan cepat.
+Rapor › **Rencana** dan **Perkembangan**: target harian (drill/partai/pelajaran), rencana belajar otomatis dari kelemahanmu (kategori, motif, pembukaan dengan hasil terburuk, partai belum direview, area fokus pilihanmu), akurasi per minggu, perubahan per kategori (10 partai terbaru vs 10 sebelumnya), penguasaan drill, progres pelajaran, statistik pembukaanmu, dan menu latihan cepat.
 
 ### Kategori & motif kesalahan
 
@@ -250,6 +287,11 @@ src/
   app.rs          kerangka aplikasi, navigasi, layanan engine di thread terpisah, job review
   ui_play.rs      Main      ui_board.rs   Analisis/Review/Jelajah     ui_learn.rs  Belajar
   ui_archive.rs   Arsip     ui_progress.rs Progres & Rencana     ui_stats.rs   Statistik   ui_drill.rs  Latihan kesalahan   ui_settings.rs
+  koleksi.rs      Koleksi variasi & titik latihan (SQLite), ujung variasi, indeks "Koleksiku"
+  rapor.rs        perkiraan rating, penilaian per fase, simpulan; kurikulum (assets/content/curriculum.json)
+  xp.rs           XP dari bukti belajar, streak, baris Bidu
+  mascot.rs       karakter (SVG dari tools/mascots.py → mascot_data.rs) dirender ke tekstur
+  ui_rapor.rs     Rapor   ui_jalur.rs  Belajar › Jalur   ui_jelajah.rs  Penjelajah pembukaan   ui_koleksi.rs  Arsip › Koleksi
 ```
 
 `cargo test` menjalankan tes unit (SEE, garpu, PGN, database pembukaan, validitas konten & jawaban

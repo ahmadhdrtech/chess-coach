@@ -253,6 +253,45 @@ impl Book {
             .collect()
     }
 
+    /// Pilih langkah buku secara acak berbobot agar lawan tidak selalu membuka dengan cara yang sama.
+    /// Bobot = (jumlah varian bernama yang lewat langkah itu)^0.75. Level tinggi hanya memilih
+    /// langkah yang cukup "teoretis" (baris utama), level rendah boleh memilih baris samping.
+    /// `seed` = bilangan acak dari pemanggil (mis. waktu sistem).
+    pub fn pick_varied(&self, pos: &Chess, level: u32, seed: u64) -> Option<String> {
+        let kids = self.children(pos);
+        if kids.is_empty() {
+            return None;
+        }
+        let total: u32 = kids.iter().map(|c| c.lines).sum();
+        let min_share = match level {
+            0..=5 => 0.0,
+            6..=11 => 0.02,
+            12..=16 => 0.05,
+            _ => 0.10,
+        };
+        let pool: Vec<&Child> = kids
+            .iter()
+            .filter(|c| c.lines as f64 >= min_share * total as f64 && (level < 12 || c.lines >= 2))
+            .collect();
+        let pool = if pool.is_empty() { kids.iter().collect() } else { pool };
+        let weights: Vec<f64> = pool.iter().map(|c| (c.lines as f64).powf(0.75)).collect();
+        let sum: f64 = weights.iter().sum();
+        // xorshift sederhana dari seed
+        let mut x = seed ^ 0x9E37_79B9_7F4A_7C15;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        let r = (x % 1_000_000) as f64 / 1_000_000.0 * sum;
+        let mut acc = 0.0;
+        for (c, w) in pool.iter().zip(weights.iter()) {
+            acc += w;
+            if r < acc {
+                return Some(c.uci.clone());
+            }
+        }
+        pool.last().map(|c| c.uci.clone())
+    }
+
     /// Posisi akhir sebuah varian.
     pub fn final_position(o: &Opening) -> Chess {
         let mut p = Chess::default();
@@ -278,6 +317,21 @@ mod tests {
             v.push(p.clone());
         }
         v
+    }
+
+    #[test]
+    fn varied_picks_differ_and_stay_in_book() {
+        let b = book();
+        let start = Chess::default();
+        let mut seen = std::collections::HashSet::new();
+        for seed in 0..200u64 {
+            let u = b.pick_varied(&start, 15, seed * 7919).unwrap();
+            assert!(b.children(&start).iter().any(|c| c.uci == u));
+            seen.insert(u);
+        }
+        // level tinggi tetap bervariasi tapi hanya baris utama (e4, d4, c4, Nf3, …)
+        assert!(seen.len() >= 3, "{:?}", seen);
+        assert!(seen.iter().all(|u| ["e2e4", "d2d4", "c2c4", "g1f3", "g2g3", "b2b3", "f2f4", "b1c3", "e2e3"].contains(&u.as_str())), "{:?}", seen);
     }
 
     #[test]

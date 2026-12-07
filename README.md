@@ -44,9 +44,12 @@ menghitung lebih cepat dan tepat, lalu memilih strategi.
 | **Game Review ala chess.com** — akurasi, klasifikasi Brilian/Hebat/Terbaik … Blunder/Peluang terlewat, grafik peluang menang, momen penting. Standar penilaian Chess.com (termasuk penyesuaian rating), Lichess, atau kustom. | <img src="docs/screenshots/01-review-momen.png" width="420"> |
 | **"Kenapa salah?" di papan** — balasan lawan digambar dengan panah bernomor, plus penjelasan dalam bahasa manusia: penjaga yang pergi, buah tak terjaga, ancaman yang terlewat, akibat materinya. | <img src="docs/screenshots/03-kenapa-salah.png" width="420"> |
 | **Pelatih langkah demi langkah** — jelaskan langkah terbaik atau bandingkan dua langkah ±5 langkah ke depan. Klik langkah mana pun untuk memainkannya di papan, lanjutkan dengan ◀ ▶, lalu **Esc** untuk kembali. | <img src="docs/screenshots/04-variasi-di-papan.png" width="420"> |
-| **Main melawan Stockfish** — level 0–20, jam catur, premove, takeback, komentar posisi (ancaman, peluang, strategi) dan petunjuk bertahap yang tidak langsung membocorkan jawaban. | <img src="docs/screenshots/05-main-vs-stockfish.png" width="420"> |
+| **Main melawan Stockfish** — level 0–20, jam catur, premove, takeback, komentar posisi (ancaman, peluang, strategi) dan petunjuk bertahap yang tidak langsung membocorkan jawaban. Mulai dari posisi awal, pembukaan pilihan, atau titik latihan; lawan memilih pembukaan bervariasi sehingga tiap partai berbeda. | <img src="docs/screenshots/05-main-vs-stockfish.png" width="420"> |
 | **Latihan kesalahanku** — posisi dari kesalahanmu sendiri muncul lagi (jadwal berulang). Petunjuk bertahap: situasi → strategi → buah → jawaban. | <img src="docs/screenshots/06-latihan-kesalahan.png" width="420"> |
-| **Statistik & Progres** — 9 kategori kesalahan dan 14 motif kesalahan, per fase dan situasi, akurasi mingguan, serta rencana belajar otomatis dari 20 partai terakhir. | <img src="docs/screenshots/10-statistik.png" width="420"> |
+| **Rapor & arah belajar (v5.5)** — perkiraan rating dari partai yang direview (dengan rentang ketidakpastian), penilaian per fase (pembukaan, taktik, strategi, endgame, keselamatan raja) terhadap kurikulum di rentang ratingmu, simpulan, dan statistik pembukaanmu. Statistik kesalahan (9 kategori, 14 motif) dan rencana belajar ada di tab yang sama. | <img src="docs/screenshots/15-rapor.png" width="420"> |
+| **Jalur belajar (v5.5)** — unit Pembukaan, Taktik, Strategi, Endgame sesuai rentang rating; antrian perbaikan (kesalahan lama, titik latihan, partai belum direview); duel melawan Bayang. XP hanya dari bukti belajar — main tanpa review tidak memberi XP. | <img src="docs/screenshots/16-jalur.png" width="420"> |
+| **Penjelajah pembukaan (v5.5)** — gaya lichess.org/opening: posisi & langkah dulu, nama muncul setelah posisinya tercapai. Ulangi baris, main dari posisi itu, atau simpan sebagai titik latihan. | <img src="docs/screenshots/17-penjelajah-pembukaan.png" width="420"> |
+| **Koleksi variasi & ujung variasi (v5.5)** — simpan baris engine (☆) beserta evaluasi & kedalamannya, lihat posisi di ujung variasi beserta penjelasannya, telusuri koleksi seperti Jelajah, beri catatan, dan mainkan dari titik latihan di halaman Main. | <img src="docs/screenshots/20-ujung-variasi.png" width="420"> |
 | **Belajar pembukaan** — 3.800+ variasi bernama (offline), 30 keluarga pembukaan dengan ide, rencana, jebakan, dan kuis hafalan; 4 kursus middlegame & endgame (21 pelajaran: rokade, struktur pion, garpu, skak ganda, mat baris belakang, file terbuka, Lucena, Philidor, terobosan pion, Ratu vs pion, mat dua Gajah, aturan remis) — jawabannya diverifikasi Stockfish. | <img src="docs/screenshots/07-belajar-pembukaan.png" width="420"> |
 | **Jelajah** — statistik langkah dari database Master, Lichess, Pemain Lichess, atau **partaimu sendiri** (offline); dimuat otomatis setiap langkah berganti. | <img src="docs/screenshots/08-jelajah.png" width="420"> |
 | **Ekspor review ke PDF & Word** — dokumen tersusun rapi: sampul berisi info partai, kata pengantar, daftar isi bertautan, setiap bab di halaman baru, diagram setiap langkah, ucapan terima kasih, dan halaman tentang aplikasi. Huruf Poppins. | <img src="docs/screenshots/14-ekspor-pdf.png" width="420"> |
@@ -67,6 +70,10 @@ dalam Bahasa Indonesia.
 | Arsip partai & impor | Pengaturan: engine, standar penilaian |
 | <img src="docs/screenshots/13-dukung-developer.png" alt="Dukung developer"> | <img src="docs/screenshots/08-jelajah.png" alt="Jelajah"> |
 | Dukung developer (QRIS) | Jelajah: statistik pembukaan |
+| <img src="docs/screenshots/18-pelajaran-interaktif.png" alt="Pelajaran interaktif"> | <img src="docs/screenshots/19-koleksi.png" alt="Koleksi variasi"> |
+| Pelajaran: notasi di teks menyorot papan | Arsip › Koleksi variasi |
+| <img src="docs/screenshots/21-main-mulai-dari.png" alt="Main: mulai dari pembukaan"> | <img src="docs/screenshots/10-statistik.png" alt="Statistik kesalahan"> |
+| Main: mulai dari pembukaan / titik latihan | Rapor › Kesalahan |
 
 </details>
 

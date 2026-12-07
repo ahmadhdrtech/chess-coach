@@ -36,6 +36,8 @@ pub struct ArchiveState {
     pub show_import: bool,
     /// Partai yang direview dengan versi lama (tanpa variasi tersimpan)
     pub outdated: Vec<i64>,
+    /// 0 = partai, 1 = koleksi variasi
+    pub view: u8,
 }
 
 impl App {
@@ -98,6 +100,32 @@ impl App {
     }
 
     pub fn ui_archive(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("archive_top")
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .stroke(egui::Stroke::new(1.0_f32, theme::pal().border))
+                    .inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 0 }),
+            )
+            .show(ctx, |ui| {
+                let n = self.koleksi.items.as_ref().map(|v| v.len());
+                let kol = match n {
+                    Some(n) if n > 0 => format!("☆  Koleksi variasi · {}", n),
+                    _ => "☆  Koleksi variasi".to_string(),
+                };
+                let mut v = self.archive.view;
+                theme::tabs(ui, &mut v, &[(0u8, "📁  Partai"), (1u8, kol.as_str())]);
+                self.archive.view = v;
+            });
+        if self.archive.view == 1 {
+            self.ui_koleksi(ctx);
+            return;
+        }
+        self.ui_archive_games(ctx);
+    }
+
+    fn ui_archive_games(&mut self, ctx: &egui::Context) {
         if !self.archive.loaded || self.archive.dirty {
             self.archive_reload();
         }

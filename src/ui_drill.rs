@@ -311,9 +311,7 @@ impl App {
 
     fn record_drill_result(&mut self, r: Option<(i64, bool)>) {
         if let Some((mid, ok)) = r {
-            if let Some(db) = &self.db {
-                let _ = db.record_drill(mid, ok);
-            }
+            self.drill_result(mid, ok);
             self.stats.dirty = true;
             self.progress.dirty = true;
         }

@@ -143,56 +143,58 @@ impl App {
     }
 
     pub fn ui_progress(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().frame(theme::page_frame()).show(ctx, |ui| {
+            let view = self.progress.view;
+            self.progress_view(ui, view);
+        });
+    }
+
+    /// Isi Rencana (view 0) atau Perkembangan (view 1) tanpa kepala halaman — dipakai di Rapor.
+    pub fn progress_view(&mut self, ui: &mut egui::Ui, view: u8) {
         if !self.progress.loaded || self.progress.dirty {
             self.reload_progress();
         }
         let mut act: Option<Act> = None;
-        egui::CentralPanel::default().frame(theme::page_frame()).show(ctx, |ui| {
-            let mut view = self.progress.view;
-            theme::page_header(
-                ui,
-                "Progres & Rencana Belajar",
-                "Disusun dari kesalahanmu sendiri (20 partai terakhir) dan area yang kamu pilih untuk diperdalam.",
-                |ui| {
-                    theme::seg_w(ui, &mut view, &[(0u8, "Rencana"), (1u8, "Perkembangan")], 260.0);
-                },
-            );
-            self.progress.view = view;
-            let gap = 14.0;
-            if view == 0 {
-                theme::columns(ui, &[1.0, 1.25, 1.0], gap, |i, ui| match i {
-                    0 => {
-                        theme::section(ui, "Target hari ini", |ui| self.progress_today(ui, &mut act));
-                        ui.add_space(gap);
-                        theme::fill_section(ui, "Yang ingin kamu perdalam", 0.0, |_| {}, |ui| self.progress_focus(ui));
-                    }
-                    1 => {
-                        theme::fill_section(ui, "Rencana belajar minggu ini", 0.0, |_| {}, |ui| self.progress_plan(ui, &mut act));
-                    }
-                    _ => {
-                        theme::fill_section(ui, "Menu latihan", 0.0, |_| {}, |ui| self.progress_training_menu(ui, &mut act));
-                    }
-                });
-            } else {
-                let h = ui.available_height();
-                theme::columns(ui, &[1.2, 1.0, 1.0], gap, |i, ui| match i {
-                    0 => {
-                        theme::fixed_section(ui, "Akurasi per minggu", h * 0.55, |_| {}, |ui| self.progress_weekly(ui));
-                        ui.add_space(gap);
-                        theme::fill_section(ui, "Penguasaan drill", 0.0, |_| {}, |ui| self.progress_mastery(ui));
-                    }
-                    1 => {
-                        theme::fixed_section(ui, "Perubahan per kategori", h * 0.55, |_| {}, |ui| self.progress_change(ui));
-                        ui.add_space(gap);
-                        theme::fill_section(ui, "Pelajaran", 0.0, |_| {}, |ui| self.progress_lessons(ui));
-                    }
-                    _ => {
-                        theme::fill_section(ui, "Pembukaanmu", 0.0, |_| {}, |ui| self.progress_openings(ui));
-                    }
-                });
-            }
-        });
+        let gap = 14.0;
+        if view == 0 {
+            theme::columns(ui, &[1.0, 1.25, 1.0], gap, |i, ui| match i {
+                0 => {
+                    theme::section(ui, "Target hari ini", |ui| self.progress_today(ui, &mut act));
+                    ui.add_space(gap);
+                    theme::fill_section(ui, "Yang ingin kamu perdalam", 0.0, |_| {}, |ui| self.progress_focus(ui));
+                }
+                1 => {
+                    theme::fill_section(ui, "Rencana belajar minggu ini", 0.0, |_| {}, |ui| self.progress_plan(ui, &mut act));
+                }
+                _ => {
+                    theme::fill_section(ui, "Menu latihan", 0.0, |_| {}, |ui| self.progress_training_menu(ui, &mut act));
+                }
+            });
+        } else {
+            let h = ui.available_height();
+            theme::columns(ui, &[1.1, 1.2, 1.0], gap, |i, ui| match i {
+                0 => {
+                    theme::fixed_section(ui, "Akurasi per minggu", h * 0.5, |_| {}, |ui| self.progress_weekly(ui));
+                    ui.add_space(gap);
+                    theme::fill_section(ui, "Penguasaan drill", 0.0, |_| {}, |ui| self.progress_mastery(ui));
+                }
+                1 => {
+                    theme::fixed_section(ui, "Perubahan per kategori", h * 0.5, |_| {}, |ui| self.progress_change(ui));
+                    ui.add_space(gap);
+                    theme::fill_section(ui, "Pelajaran", 0.0, |_| {}, |ui| self.progress_lessons(ui));
+                }
+                _ => {
+                    theme::fill_section(ui, "Pembukaanmu", 0.0, |_| {}, |ui| self.progress_openings(ui));
+                }
+            });
+        }
         if let Some(a) = act {
+            self.progress_act(a);
+        }
+    }
+
+    fn progress_act(&mut self, a: Act) {
+        {
             match a {
                 Act::Drill(c) => {
                     self.drill.category = c;
@@ -571,38 +573,35 @@ impl App {
                         .color(theme::dim()),
                 );
             }
-            egui::Grid::new("cat_change")
-                .num_columns(4)
-                .striped(true)
-                .spacing([14.0, 4.0])
-                .show(ui, |ui| {
-                    for c in ALL_CATEGORIES {
-                        let Some((_, now, before)) = rows.iter().find(|r| r.0 == c.key()) else {
-                            continue;
+            // Kolom berlebar tetap agar tidak pernah keluar dari kartu
+            let w = ui.available_width();
+            let (wn, wb, wt) = (44.0, 44.0, 92.0);
+            let name_w = (w - wn - wb - wt - 18.0).max(80.0);
+            for c in ALL_CATEGORIES {
+                let Some((_, now, before)) = rows.iter().find(|r| r.0 == c.key()) else {
+                    continue;
+                };
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    theme::cell(ui, name_w, c.label()).on_hover_text(c.label());
+                    theme::cell(ui, wn, theme::medium(format!("{:.2}", now)));
+                    theme::cell(ui, wb, if *np > 0 { theme::small(format!("{:.2}", before)) } else { theme::small("") });
+                    if *np > 0 {
+                        let d = now - before;
+                        let (t, col) = if d < -0.05 {
+                            ("▼ membaik", theme::accent())
+                        } else if d > 0.05 {
+                            ("▲ memburuk", theme::danger())
+                        } else {
+                            ("= tetap", theme::dim())
                         };
-                        ui.label(c.label());
-                        ui.label(format!("{:.2}", now));
-                        ui.label(if *np > 0 {
-                            RichText::new(format!("{:.2}", before)).color(theme::dim())
-                        } else {
-                            RichText::new("")
-                        });
-                        if *np > 0 {
-                            let d = now - before;
-                            let (t, col) = if d < -0.05 {
-                                ("▼ membaik", theme::accent())
-                            } else if d > 0.05 {
-                                ("▲ memburuk", Color32::from_rgb(220, 90, 70))
-                            } else {
-                                ("= tetap", theme::dim())
-                            };
-                            ui.label(RichText::new(t).color(col));
-                        } else {
-                            ui.label("");
-                        }
-                        ui.end_row();
+                        theme::cell(ui, wt, RichText::new(t).color(col));
                     }
                 });
+            }
+            if *np > 0 {
+                ui.label(theme::small("Angka = kesalahan per partai (kiri: terbaru, kanan: sebelumnya). Turun = membaik."));
+            }
         }
     }
 
@@ -664,19 +663,22 @@ impl App {
 
     fn progress_lessons(&mut self, ui: &mut egui::Ui) {
         let p = &self.progress;
-        {
-            for c in &crate::content::content().courses {
-                let done = c
-                    .lessons
-                    .iter()
-                    .filter(|l| p.lessons.contains(&format!("{}/{}", c.id, l.id)))
-                    .count();
-                let n = c.lessons.len().max(1);
-                ui.add(
-                    egui::ProgressBar::new(done as f32 / n as f32)
-                        .text(format!("{}  {}/{}", c.title, done, n)),
-                );
-            }
+        for c in &crate::content::content().courses {
+            let done = c
+                .lessons
+                .iter()
+                .filter(|l| p.lessons.contains(&format!("{}/{}", c.id, l.id)))
+                .count();
+            let n = c.lessons.len().max(1);
+            let w = ui.available_width();
+            ui.horizontal(|ui| {
+                theme::cell(ui, w - 50.0, theme::medium(&c.title)).on_hover_text(&c.title);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(theme::small(format!("{}/{}", done, n)));
+                });
+            });
+            theme::progress(ui, done as f32 / n as f32, w, theme::accent());
+            ui.add_space(6.0);
         }
     }
 
@@ -686,37 +688,44 @@ impl App {
             if p.openings.is_empty() {
                 ui.label(RichText::new("Belum ada partai di arsip.").color(theme::dim()));
             }
-            egui::Grid::new("open_stats")
-                .num_columns(5)
-                .striped(true)
-                .spacing([12.0, 3.0])
-                .show(ui, |ui| {
-                    for h in ["Pembukaan", "Partai", "M-S-K", "Akurasi", "Kuis"] {
-                        ui.label(RichText::new(h).small().color(theme::dim()));
-                    }
-                    ui.end_row();
-                    for o in p.openings.iter().take(10) {
-                        theme::cell(ui, 150.0, o.0.as_str());
-                        ui.label(o.1.to_string());
-                        ui.label(format!("{}-{}-{}", o.2, o.3, o.4));
-                        ui.label(if o.5 > 0.0 {
-                            format!("{:.0}%", o.5)
-                        } else {
-                            "–".into()
-                        });
-                        let q = p
-                            .quiz
-                            .iter()
-                            .filter(|q| q.0.starts_with(&o.0))
-                            .map(|q| q.2)
-                            .fold(None, |a: Option<f64>, x| Some(a.map_or(x, |y| y.max(x))));
-                        ui.label(
-                            q.map(|x| format!("{:.0}%", x))
-                                .unwrap_or_else(|| "–".into()),
-                        );
-                        ui.end_row();
+            let w = ui.available_width();
+            let has_quiz = !p.quiz.is_empty();
+            let fixed = 36.0 + 48.0 + 44.0 + if has_quiz { 40.0 } else { 0.0 };
+            let gaps = if has_quiz { 4.0 } else { 3.0 } * 8.0;
+            let name_w = (w - fixed - gaps).max(80.0);
+            let row = |ui: &mut egui::Ui, cells: [RichText; 5]| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let [a, b, c, d, e] = cells;
+                    theme::cell(ui, name_w, a);
+                    theme::cell(ui, 36.0, b);
+                    theme::cell(ui, 48.0, c);
+                    theme::cell(ui, 44.0, d);
+                    if has_quiz {
+                        theme::cell(ui, 40.0, e);
                     }
                 });
+            };
+            let h = |t: &str| RichText::new(t).small().color(theme::dim());
+            row(ui, [h("Pembukaan"), h("Partai"), h("M-S-K"), h("Akurasi"), h("Kuis")]);
+            for o in p.openings.iter().take(12) {
+                let q = p
+                    .quiz
+                    .iter()
+                    .filter(|q| q.0.starts_with(&o.0))
+                    .map(|q| q.2)
+                    .fold(None, |a: Option<f64>, x| Some(a.map_or(x, |y| y.max(x))));
+                row(
+                    ui,
+                    [
+                        RichText::new(o.0.as_str()),
+                        RichText::new(o.1.to_string()),
+                        RichText::new(format!("{}-{}-{}", o.2, o.3, o.4)),
+                        RichText::new(if o.5 > 0.0 { format!("{:.0}%", o.5) } else { "–".into() }),
+                        RichText::new(q.map(|x| format!("{:.0}%", x)).unwrap_or_else(|| "–".into())),
+                    ],
+                );
+            }
         }
     }
 

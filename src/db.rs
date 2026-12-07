@@ -105,6 +105,11 @@ pub struct Filter {
 }
 
 impl Db {
+    /// Akses koneksi untuk modul lain yang punya tabel sendiri (koleksi, xp, …).
+    pub fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
     pub fn open(path: &std::path::Path) -> Result<Db, String> {
         if let Some(p) = path.parent() {
             let _ = std::fs::create_dir_all(p);
@@ -212,6 +217,8 @@ impl Db {
                  CREATE TABLE IF NOT EXISTS focus (key TEXT PRIMARY KEY, note TEXT, added TEXT DEFAULT (date('now','localtime')));",
             )
             .map_err(|e| e.to_string())?;
+        crate::koleksi::init(self);
+        crate::xp::init(self);
         Ok(())
     }
 

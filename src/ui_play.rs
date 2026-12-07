@@ -144,6 +144,23 @@ pub struct PlayState {
     pub rules: crate::rules::DrawRules,
     /// Setelah galat engine, tunggu sebentar sebelum meminta langkah lagi
     pub retry_at: Option<std::time::Instant>,
+    // --- Mulai dari (v5.5) ---
+    /// 0 = posisi awal, 1 = pembukaan, 2 = titik latihan (Koleksi)
+    pub start_from: u8,
+    /// Langkah (UCI) yang langsung dimainkan dari `start` saat partai dimulai
+    pub prefix: Vec<String>,
+    /// Titik latihan yang sedang dimainkan (hasilnya dicatat ke jadwal ulang)
+    pub practice_id: Option<i64>,
+    pub start_title: String,
+    pub opening_search: String,
+    pub opening_pick: Option<usize>,
+    /// Seksi setup yang terbuka: Mulai dari, Lawan, Waktu, Bantuan
+    pub fold: [bool; 4],
+    pub folder_open: std::collections::HashSet<String>,
+    pub koleksi: Option<Vec<crate::koleksi::SavedLine>>,
+    pub koleksi_pick: Option<i64>,
+    /// Langkah buku lawan dijadwalkan (jeda kecil agar terasa wajar)
+    pub book_at: Option<std::time::Instant>,
 }
 
 impl PlayState {
@@ -190,6 +207,17 @@ impl PlayState {
             engine_label: "Stockfish".into(),
             rules: Default::default(),
             retry_at: None,
+            start_from: 0,
+            prefix: Vec::new(),
+            practice_id: None,
+            start_title: String::new(),
+            opening_search: String::new(),
+            opening_pick: None,
+            fold: [true, false, false, false],
+            folder_open: Default::default(),
+            koleksi: None,
+            koleksi_pick: None,
+            book_at: None,
         }
     }
 
@@ -439,6 +467,15 @@ impl App {
         p.moves.clear();
         p.sans.clear();
         p.clocks_after.clear();
+        p.book_at = None;
+        // Langkah pembuka (pembukaan pilihan / jalan menuju titik latihan)
+        for u in p.prefix.clone() {
+            let Some(m) = features::uci_to_move(&p.pos, &u) else { break };
+            let san = SanPlus::from_move_and_play_unchecked(&mut p.pos, &m).to_string();
+            p.sans.push(san);
+            p.moves.push(m);
+            p.clocks_after.push(None);
+        }
         p.user_color = color;
         p.flipped = color == Color::Black;
         p.selected = None;
@@ -457,7 +494,7 @@ impl App {
         p.takebacks = 0;
         p.clock = if p.tc_minutes > 0.0 {
             let mut c = Clock::new(p.tc_minutes, p.tc_increment);
-            c.start(Color::White);
+            c.start(p.pos.turn());
             Some(c)
         } else {
             None
@@ -508,6 +545,9 @@ impl App {
     /// Mulai partai melawan Stockfish dari posisi tertentu (dipakai pelajaran 'play').
     pub fn play_from_position(&mut self, pos: Chess, user: Color, goal: &str, level: u32) {
         self.play.start = pos;
+        self.play.prefix.clear();
+        self.play.practice_id = None;
+        self.play.start_from = 0;
         self.play.goal = goal.to_string();
         self.play.side_choice = if user == Color::White {
             SideChoice::White
@@ -542,6 +582,11 @@ impl App {
         // Partai selesai → langsung masuk arsip dan berubah jadi papan analisis (tanpa review dulu)
         if self.play.started && !self.play.archived && self.play.game_over().is_some() {
             self.play.archived = true;
+            if let (Some(id), Some(db)) = (self.play.practice_id, self.db.as_ref()) {
+                let lost = self.play.result_tag() == if self.play.user_color == Color::White { "0-1" } else { "1-0" };
+                crate::koleksi::record_practice(db, id, !lost && !self.play.resigned);
+                self.play.koleksi = None;
+            }
             if !self.play.moves.is_empty() {
                 let name = self.settings.profile().name.clone();
                 let g = self.play.to_game_input(&name);
@@ -555,6 +600,7 @@ impl App {
             }
         }
         // Giliran engine?
+        let mut return_after_book = false;
         if self.play.started
             && self.play.game_over().is_none()
             && self.play.pos.turn() != self.play.user_color
@@ -562,6 +608,34 @@ impl App {
             && self.play.retry_at.map(|t| std::time::Instant::now() >= t).unwrap_or(true)
         {
             self.play.retry_at = None;
+            // Lawan bervariasi: selama posisi masih di buku pembukaan, pilih langkah buku acak berbobot
+            if self.settings.opp_varied && self.play.moves.len() < 30 {
+                let seed = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos() as u64)
+                    .unwrap_or(7);
+                if let Some(u) = crate::openings::book().pick_varied(&self.play.pos, self.play.level, seed) {
+                    let at = *self.play.book_at.get_or_insert_with(|| std::time::Instant::now() + std::time::Duration::from_millis(450));
+                    if std::time::Instant::now() >= at {
+                        self.play.book_at = None;
+                        if let Some(m) = features::uci_to_move(&self.play.pos, &u) {
+                            self.play.push_move(m);
+                            self.play.run_premove();
+                        }
+                    } else {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(60));
+                    }
+                    return_after_book = true;
+                }
+            }
+        }
+        if !return_after_book
+            && self.play.started
+            && self.play.game_over().is_none()
+            && self.play.pos.turn() != self.play.user_color
+            && self.play.waiting.is_none()
+            && self.play.retry_at.map(|t| std::time::Instant::now() >= t).unwrap_or(true)
+        {
             let id = self.engine.next_id();
             let fen = features::fen_of(&self.play.start);
             let moves: Vec<String> = self.play.moves.iter().map(features::move_to_uci).collect();
@@ -684,8 +758,23 @@ impl App {
                     .show_inside(ui, |ui| {
                         if self.play.started {
                             self.play_footer(ui);
-                        } else if crate::theme::primary_button(ui, "Mulai main", 0.0).clicked() {
-                            self.new_game();
+                        } else {
+                            let ready = match self.play.start_from {
+                                1 => self.play.opening_pick.is_some(),
+                                2 => self.play.koleksi_pick.is_some(),
+                                _ => true,
+                            };
+                            let label = match self.play.start_from {
+                                0 => "Mulai main".to_string(),
+                                _ if !ready => "Pilih titik mulai dulu".to_string(),
+                                _ => format!("Mulai dari {}", self.start_summary()),
+                            };
+                            ui.add_enabled_ui(ready, |ui| {
+                                if crate::theme::primary_button(ui, &label, 0.0).clicked() {
+                                    self.apply_start_choice();
+                                    self.new_game();
+                                }
+                            });
                         }
                     });
                 egui::CentralPanel::default()
@@ -704,6 +793,26 @@ impl App {
                     });
             });
 
+        // Pratinjau titik mulai sebelum partai dimulai
+        let setup_preview: Option<Chess> = if self.play.started {
+            None
+        } else {
+            match self.play.start_from {
+                1 => self
+                    .play
+                    .opening_pick
+                    .and_then(|i| crate::openings::book().list.get(i))
+                    .map(crate::openings::Book::final_position),
+                2 => {
+                    let pick = self.play.koleksi_pick;
+                    self.play.koleksi.as_ref().and_then(|v| v.iter().find(|l| Some(l.id) == pick)).map(|l| l.root())
+                }
+                _ => None,
+            }
+        };
+        if !self.play.started {
+            self.play.flipped = self.play.side_choice == SideChoice::Black;
+        }
         egui::CentralPanel::default().show(ctx, |ui| {
             let user_name = self.settings.profile().name.clone();
             let p = &self.play;
@@ -828,7 +937,9 @@ impl App {
                     ..Default::default()
                 };
                 let check = board::check_square(&p.pos);
-                events = if let Some((pp, _, _)) = &preview {
+                events = if let Some(sp) = &setup_preview {
+                    view.show_pos(ui, sp)
+                } else if let Some((pp, _, _)) = &preview {
                     view.show_pos(ui, pp)
                 } else if p.premoves.is_empty() {
                     view.show_pos(ui, &p.pos)
@@ -939,125 +1050,365 @@ impl App {
     }
 
     /// Panel pengaturan sebelum bermain (seperti layar pilih bot).
+    /// Ringkasan titik mulai untuk tombol & kepala seksi.
+    fn start_summary(&self) -> String {
+        match self.play.start_from {
+            1 => self
+                .play
+                .opening_pick
+                .and_then(|i| crate::openings::book().list.get(i))
+                .map(|o| o.name.clone())
+                .unwrap_or_else(|| "Pilih pembukaan".into()),
+            2 => {
+                if self.play.start_title.is_empty() {
+                    "Pilih titik latihan".into()
+                } else {
+                    self.play.start_title.clone()
+                }
+            }
+            _ => {
+                if self.play.goal.is_empty() {
+                    "Posisi awal".into()
+                } else {
+                    "Posisi pelajaran".into()
+                }
+            }
+        }
+    }
+
+    /// Terapkan pilihan "Mulai dari" ke posisi awal + langkah pembuka sebelum partai dimulai.
+    fn apply_start_choice(&mut self) {
+        match self.play.start_from {
+            1 => {
+                if let Some(o) = self.play.opening_pick.and_then(|i| crate::openings::book().list.get(i)) {
+                    self.play.start = Chess::default();
+                    self.play.prefix = o.ucis.clone();
+                    self.play.goal = format!("Pembukaan: {} ({})", o.name, o.pgn());
+                }
+                self.play.practice_id = None;
+            }
+            2 => {
+                let pick = self.play.koleksi_pick;
+                let line = self.play.koleksi.as_ref().and_then(|v| v.iter().find(|l| Some(l.id) == pick)).cloned();
+                if let Some(l) = line {
+                    self.play.start = l.start();
+                    self.play.prefix = l.prefix.clone();
+                    self.play.goal = format!("Titik latihan: {}", l.title);
+                    self.play.practice_id = Some(l.id);
+                }
+            }
+            _ => {
+                if self.play.prefix.is_empty() && self.play.practice_id.is_none() {
+                    return; // posisi awal standar atau posisi pelajaran
+                }
+                self.play.start = Chess::default();
+                self.play.prefix.clear();
+                self.play.goal.clear();
+                self.play.practice_id = None;
+            }
+        }
+    }
+
     fn play_setup(&mut self, ui: &mut egui::Ui) {
         use crate::theme;
         let p = theme::pal();
         ui.spacing_mut().item_spacing.y = 8.0;
-        theme::section(ui, "Lawan & warna", |ui| {
-            ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                ui.painter().rect_filled(r, 9.0, theme::board_dark());
-                board::draw_piece(ui.painter(), r.center(), 40.0, Color::Black, shakmaty::Role::Knight);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    let tier = match self.play.level {
-                        0..=3 => "Pemula",
-                        4..=8 => "Menengah",
-                        9..=14 => "Mahir",
-                        _ => "Master",
-                    };
-                    let name = self.engine_short();
-                    ui.label(theme::h2(format!("{} · level {}", name, self.play.level)));
-                    ui.label(theme::sub(tier));
+        egui::ScrollArea::vertical().id_salt("play_setup").auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            // --- Mulai dari ---
+            let summary = self.start_summary();
+            let mut open = self.play.fold[0];
+            theme::fold_section(ui, "Mulai dari", &summary, &mut open, |ui| self.setup_start(ui));
+            self.play.fold[0] = open;
+            // --- Lawan ---
+            let tier = match self.play.level {
+                0..=3 => "Pemula",
+                4..=8 => "Menengah",
+                9..=14 => "Mahir",
+                _ => "Master",
+            };
+            let summary = format!("{} · level {} · {}", self.engine_short(), self.play.level, tier);
+            let mut open = self.play.fold[1];
+            theme::fold_section(ui, "Lawan & warna", &summary, &mut open, |ui| {
+                ui.spacing_mut().slider_width = ui.available_width() - 60.0;
+                ui.add(egui::Slider::new(&mut self.play.level, 0..=20).show_value(true))
+                    .on_hover_text("Skill Level UCI: 0 = paling lemah, 20 = kekuatan penuh.");
+                if !self.engine_can_limit {
+                    ui.label(theme::small(format!(
+                        "{} tidak punya pengaturan level; kekuatannya dibatasi lewat jumlah posisi yang dihitung.",
+                        self.engine_short()
+                    )));
+                }
+                theme::seg(
+                    ui,
+                    &mut self.play.side_choice,
+                    &[
+                        (SideChoice::White, "♔  Putih"),
+                        (SideChoice::Random, "⚄  Acak"),
+                        (SideChoice::Black, "♚  Hitam"),
+                    ],
+                );
+                ui.label(theme::caps("Pembukaan lawan"));
+                let mut v = self.settings.opp_varied;
+                if theme::seg(ui, &mut v, &[(true, "Bervariasi"), (false, "Selalu langkah engine")]) {
+                    self.settings.opp_varied = v;
+                    self.settings.save();
+                }
+                ui.label(theme::small(if v {
+                    "Selama posisi masih teori, lawan memilih acak dari baris pembukaan yang dikenal (level tinggi: baris utama saja). Tiap partai jadi berbeda."
+                } else {
+                    "Lawan selalu memainkan langkah pilihan engine — pembukaannya cenderung sama setiap partai."
+                }));
+            });
+            self.play.fold[1] = open;
+            // --- Waktu ---
+            let summary = if self.play.tc_minutes <= 0.0 {
+                "Tanpa jam".to_string()
+            } else if self.play.tc_increment > 0 {
+                format!("{} | {}", self.play.tc_minutes, self.play.tc_increment)
+            } else {
+                format!("{} menit", self.play.tc_minutes)
+            };
+            let mut open = self.play.fold[2];
+            theme::fold_section(ui, "Waktu", &summary, &mut open, |ui| {
+                let presets = [
+                    (0.0, 0, "Tanpa jam"),
+                    (1.0, 0, "1 menit"),
+                    (3.0, 0, "3 menit"),
+                    (3.0, 2, "3 | 2"),
+                    (5.0, 0, "5 menit"),
+                    (10.0, 0, "10 menit"),
+                    (10.0, 5, "10 | 5"),
+                    (15.0, 10, "15 | 10"),
+                    (30.0, 0, "30 menit"),
+                ];
+                let w = (ui.available_width() - 12.0) / 3.0;
+                ui.spacing_mut().interact_size.y = 26.0;
+                egui::Grid::new("tc_grid").num_columns(3).spacing([6.0, 6.0]).show(ui, |ui| {
+                    for (i, (m, inc, label)) in presets.iter().enumerate() {
+                        let sel = (self.play.tc_minutes - m).abs() < 1e-9 && self.play.tc_increment == *inc;
+                        let txt = if sel { theme::bold(*label) } else { theme::medium(*label).color(p.dim) };
+                        let mut b = egui::Button::new(txt).min_size(egui::vec2(w, 27.0));
+                        if sel {
+                            b = b.fill(p.accent_soft).stroke(egui::Stroke::new(1.0_f32, p.accent));
+                        }
+                        if ui.add(b).clicked() {
+                            self.play.tc_minutes = *m;
+                            self.play.tc_increment = *inc;
+                        }
+                        if i % 3 == 2 {
+                            ui.end_row();
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(theme::sub("Kustom"));
+                    ui.add(egui::DragValue::new(&mut self.play.tc_minutes).range(0.0..=180.0).speed(0.5).suffix(" mnt"));
+                    ui.label(theme::sub("+"));
+                    ui.add(egui::DragValue::new(&mut self.play.tc_increment).range(0..=60).suffix(" dtk"));
+                    if self.play.tc_minutes <= 0.0 || self.settings.engine_fast {
+                        ui.label(theme::sub("· engine ≤"));
+                        ui.add(egui::DragValue::new(&mut self.play.movetime).range(100..=5000).speed(20).suffix(" ms"))
+                            .on_hover_text("Waktu maksimal engine per langkah");
+                    }
                 });
             });
-            ui.add_space(4.0);
-            ui.spacing_mut().slider_width = ui.available_width() - 60.0;
-            ui.add(egui::Slider::new(&mut self.play.level, 0..=20).show_value(true))
-                .on_hover_text("Skill Level UCI: 0 = paling lemah, 20 = kekuatan penuh.");
-            if !self.engine_can_limit {
-                ui.label(theme::small(format!(
-                    "{} tidak punya pengaturan level; kekuatannya dibatasi lewat jumlah posisi yang dihitung. Level rendah tetap cukup kuat.",
-                    self.engine_short()
-                )));
+            self.play.fold[2] = open;
+            // --- Bantuan ---
+            let n_on = [
+                self.play.show_commentary,
+                self.play.threat_warning,
+                self.play.show_eval,
+                self.play.hide_answers,
+                self.settings.allow_takeback,
+                self.settings.premove,
+                self.settings.auto_queen,
+                self.settings.engine_fast,
+            ]
+            .iter()
+            .filter(|b| **b)
+            .count();
+            let summary = format!("{} dari 8 aktif", n_on);
+            let mut open = self.play.fold[3];
+            theme::fold_section(ui, "Bantuan saat bermain", &summary, &mut open, |ui| {
+                let mut changed = false;
+                egui::Grid::new("play_opts").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+                    ui.checkbox(&mut self.play.show_commentary, "Pelatih langsung");
+                    ui.checkbox(&mut self.play.threat_warning, "Peringatan ancaman");
+                    ui.end_row();
+                    ui.checkbox(&mut self.play.show_eval, "Bar evaluasi");
+                    ui.checkbox(&mut self.play.hide_answers, "Sembunyikan jawaban");
+                    ui.end_row();
+                    changed |= ui.checkbox(&mut self.settings.allow_takeback, "Ambil kembali").changed();
+                    changed |= ui.checkbox(&mut self.settings.premove, "Premove").changed();
+                    ui.end_row();
+                    changed |= ui.checkbox(&mut self.settings.auto_queen, "Promosi otomatis Ratu").changed();
+                    changed |= ui
+                        .checkbox(&mut self.settings.engine_fast, "Engine cepat")
+                        .on_hover_text("Saat memakai jam. Mati: engine mengatur waktunya sendiri seperti partai sungguhan.")
+                        .changed();
+                    ui.end_row();
+                });
+                if changed {
+                    self.settings.save();
+                }
+            });
+            self.play.fold[3] = open;
+        });
+    }
+
+    /// Isi seksi "Mulai dari": posisi awal, pembukaan pilihan, atau titik latihan dari Koleksi.
+    fn setup_start(&mut self, ui: &mut egui::Ui) {
+        use crate::theme;
+        let p = theme::pal();
+        let mut from = self.play.start_from;
+        theme::seg(ui, &mut from, &[(0u8, "Posisi awal"), (1u8, "Pembukaan"), (2u8, "Titik latihan")]);
+        self.play.start_from = from;
+        ui.add_space(2.0);
+        match from {
+            1 => {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.play.opening_search)
+                        .hint_text("🔍 Cari pembukaan (mis. Ruy Lopez, Caro-Kann)…")
+                        .desired_width(f32::INFINITY),
+                );
+                let book = crate::openings::book();
+                if self.play.opening_search.trim().is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                        for q in ["Ruy Lopez", "Italian Game", "Sicilian Defense", "French Defense", "Caro-Kann Defense", "Queen's Gambit Declined", "King's Indian Defense", "London System"] {
+                            if theme::chip(ui, q, false, None).clicked() {
+                                self.play.opening_search = q.to_string();
+                            }
+                        }
+                    });
+                } else {
+                    let res = book.search(&self.play.opening_search, 600);
+                    // urutkan: varian terpendek (paling umum) dulu
+                    // urutkan dari yang paling "teoretis" (banyak varian lanjutan) — biasanya paling sering dimainkan
+                    let mut res: Vec<(u32, &crate::openings::Opening)> = res
+                        .into_iter()
+                        .map(|o| {
+                            let w: u32 = book.children(&crate::openings::Book::final_position(o)).iter().map(|c| c.lines).sum();
+                            (w, o)
+                        })
+                        .collect();
+                    res.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.sans.len().cmp(&b.1.sans.len())));
+                    let res: Vec<&crate::openings::Opening> = res.into_iter().map(|(_, o)| o).collect();
+                    if res.is_empty() {
+                        ui.label(theme::small("Tidak ditemukan."));
+                    }
+                    for o in res.into_iter().take(5) {
+                        let idx = book.list.iter().position(|x| std::ptr::eq(x, o));
+                        let sel = idx.is_some() && self.play.opening_pick == idx;
+                        let r = egui::Frame::new()
+                            .fill(if sel { p.accent_soft } else { p.sunken })
+                            .stroke(egui::Stroke::new(1.0_f32, if sel { p.accent } else { p.sunken }))
+                            .corner_radius(8.0)
+                            .inner_margin(egui::Margin::symmetric(8, 5))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.add(egui::Label::new(theme::medium(&o.name)).truncate());
+                                ui.add(egui::Label::new(theme::small(o.pgn())).truncate());
+                            })
+                            .response
+                            .interact(egui::Sense::click())
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if r.clicked() {
+                            self.play.opening_pick = idx;
+                        }
+                    }
+                }
+                ui.label(theme::small("Partai dimulai setelah langkah-langkah teori pembukaan ini. Setelah itu lawan bebas memilih."));
             }
-            ui.add_space(2.0);
-            theme::seg(
-                ui,
-                &mut self.play.side_choice,
-                &[
-                    (SideChoice::White, "♔  Putih"),
-                    (SideChoice::Random, "⚄  Acak"),
-                    (SideChoice::Black, "♚  Hitam"),
-                ],
-            );
-        });
-        theme::section(ui, "Waktu", |ui| {
-            let presets = [
-                (0.0, 0, "Tanpa jam"),
-                (1.0, 0, "1 menit"),
-                (3.0, 0, "3 menit"),
-                (3.0, 2, "3 | 2"),
-                (5.0, 0, "5 menit"),
-                (10.0, 0, "10 menit"),
-                (10.0, 5, "10 | 5"),
-                (15.0, 10, "15 | 10"),
-                (30.0, 0, "30 menit"),
-            ];
-            let w = (ui.available_width() - 12.0) / 3.0;
-            ui.spacing_mut().interact_size.y = 26.0;
-            egui::Grid::new("tc_grid").num_columns(3).spacing([6.0, 6.0]).show(ui, |ui| {
-                for (i, (m, inc, label)) in presets.iter().enumerate() {
-                    let sel = (self.play.tc_minutes - m).abs() < 1e-9 && self.play.tc_increment == *inc;
-                    let txt = if sel { theme::bold(*label) } else { theme::medium(*label).color(p.dim) };
-                    let mut b = egui::Button::new(txt).min_size(egui::vec2(w, 27.0));
-                    if sel {
-                        b = b.fill(p.accent_soft).stroke(egui::Stroke::new(1.0_f32, p.accent));
-                    }
-                    if ui.add(b).clicked() {
-                        self.play.tc_minutes = *m;
-                        self.play.tc_increment = *inc;
-                    }
-                    if i % 3 == 2 {
-                        ui.end_row();
+            2 => {
+                if self.play.koleksi.is_none() {
+                    self.play.koleksi = Some(self.db.as_ref().map(crate::koleksi::list).unwrap_or_default());
+                }
+                let items = self.play.koleksi.clone().unwrap_or_default();
+                if items.is_empty() {
+                    ui.label(theme::small("Belum ada titik latihan. Di Analisis › Engine, tekan ⚑ Titik latihan atau ☆ pada baris engine; posisinya muncul di sini."));
+                    return;
+                }
+                let mut folders: Vec<String> = Vec::new();
+                for l in &items {
+                    if !folders.contains(&l.folder) {
+                        folders.push(l.folder.clone());
                     }
                 }
-            });
-            ui.horizontal(|ui| {
-                ui.label(theme::sub("Kustom"));
-                ui.add(egui::DragValue::new(&mut self.play.tc_minutes).range(0.0..=180.0).speed(0.5).suffix(" mnt"));
-                ui.label(theme::sub("+"));
-                ui.add(egui::DragValue::new(&mut self.play.tc_increment).range(0..=60).suffix(" dtk"));
-                if self.play.tc_minutes <= 0.0 || self.settings.engine_fast {
-                    ui.label(theme::sub("· engine ≤"));
-                    ui.add(egui::DragValue::new(&mut self.play.movetime).range(100..=5000).speed(20).suffix(" ms"))
-                        .on_hover_text("Waktu maksimal engine per langkah");
+                let due_total = items.iter().filter(|l| l.kind == crate::koleksi::Kind::Point && l.is_due()).count();
+                if due_total > 0 {
+                    ui.label(theme::small(format!("{} titik latihan jatuh tempo hari ini.", due_total)).color(p.warn));
                 }
-            });
-        });
-        if !self.play.goal.is_empty() {
-            theme::callout(ui, p.info, |ui| {
-                ui.label(theme::caps("Posisi pelajaran").color(p.info));
-                ui.label(&self.play.goal);
-                if ui.small_button("Kembali ke posisi awal standar").clicked() {
-                    self.play.start = Chess::default();
-                    self.play.goal.clear();
+                for f in folders {
+                    let in_f: Vec<&crate::koleksi::SavedLine> = items.iter().filter(|l| l.folder == f).collect();
+                    let open = self.play.folder_open.contains(&f) || self.play.koleksi_pick.map(|id| in_f.iter().any(|l| l.id == id)).unwrap_or(false);
+                    let r = ui
+                        .horizontal(|ui| {
+                            ui.label(theme::medium(format!("{} {}", if open { "▾" } else { "▸" }, if f.is_empty() { "Tanpa folder" } else { f.as_str() })));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(theme::small(format!("{}", in_f.len())));
+                            });
+                        })
+                        .response
+                        .interact(egui::Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if r.clicked() {
+                        if open {
+                            self.play.folder_open.remove(&f);
+                            if self.play.koleksi_pick.map(|id| in_f.iter().any(|l| l.id == id)).unwrap_or(false) {
+                                self.play.koleksi_pick = None;
+                            }
+                        } else {
+                            self.play.folder_open.insert(f.clone());
+                        }
+                    }
+                    if !open {
+                        continue;
+                    }
+                    for l in in_f {
+                        let sel = self.play.koleksi_pick == Some(l.id);
+                        let side = l.side.unwrap_or_else(|| l.root().turn());
+                        let mut meta = vec![features::color_name(side).to_string()];
+                        meta.push(if l.practiced == 0 { "belum dilatih".to_string() } else { format!("{}× dilatih", l.practiced) });
+                        if l.kind == crate::koleksi::Kind::Point && l.is_due() {
+                            meta.push("jatuh tempo".into());
+                        }
+                        let r = egui::Frame::new()
+                            .fill(if sel { p.accent_soft } else { p.sunken })
+                            .stroke(egui::Stroke::new(1.0_f32, if sel { p.accent } else { p.sunken }))
+                            .corner_radius(8.0)
+                            .inner_margin(egui::Margin::symmetric(8, 5))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::Label::new(theme::medium(&l.title)).truncate());
+                                });
+                                ui.label(theme::small(meta.join(" · ")));
+                            })
+                            .response
+                            .interact(egui::Sense::click())
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if r.clicked() {
+                            self.play.koleksi_pick = Some(l.id);
+                            self.play.start_title = l.title.clone();
+                            self.play.side_choice = if side == Color::White { SideChoice::White } else { SideChoice::Black };
+                        }
+                    }
                 }
-            });
+            }
+            _ => {
+                if self.play.goal.is_empty() || self.play.practice_id.is_some() || !self.play.prefix.is_empty() {
+                    ui.label(theme::small("Partai biasa dari posisi awal."));
+                } else {
+                    ui.label(theme::small(&self.play.goal));
+                    if ui.small_button("Kembali ke posisi awal standar").clicked() {
+                        self.play.start = Chess::default();
+                        self.play.goal.clear();
+                    }
+                }
+            }
         }
-        theme::section(ui, "Bantuan saat bermain", |ui| {
-            let mut changed = false;
-            egui::Grid::new("play_opts").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
-                ui.checkbox(&mut self.play.show_commentary, "Pelatih langsung");
-                ui.checkbox(&mut self.play.threat_warning, "Peringatan ancaman");
-                ui.end_row();
-                ui.checkbox(&mut self.play.show_eval, "Bar evaluasi");
-                ui.checkbox(&mut self.play.hide_answers, "Sembunyikan jawaban");
-                ui.end_row();
-                changed |= ui.checkbox(&mut self.settings.allow_takeback, "Ambil kembali").changed();
-                changed |= ui.checkbox(&mut self.settings.premove, "Premove").changed();
-                ui.end_row();
-                changed |= ui.checkbox(&mut self.settings.auto_queen, "Promosi otomatis Ratu").changed();
-                changed |= ui
-                    .checkbox(&mut self.settings.engine_fast, "Engine cepat")
-                    .on_hover_text("Saat memakai jam. Mati: engine mengatur waktunya sendiri seperti partai sungguhan.")
-                    .changed();
-                ui.end_row();
-            });
-            if changed {
-                self.settings.save();
-            }
-        });
     }
 
     /// Kolom kanan saat bermain: status, daftar langkah (10 baris tetap), kartu Pelatih/Petunjuk.

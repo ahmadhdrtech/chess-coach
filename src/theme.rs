@@ -706,6 +706,34 @@ pub fn section_r<R>(
         .inner
 }
 
+/// Kartu yang bisa dilipat: kepala (judul + ringkasan satu baris) selalu terlihat, isi hanya
+/// saat terbuka. Klik kepala untuk membuka/menutup.
+pub fn fold_section(ui: &mut egui::Ui, title: &str, summary: &str, open: &mut bool, add: impl FnOnce(&mut egui::Ui)) {
+    let p = pal();
+    card_frame()
+        .inner_margin(Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let resp = ui
+                .horizontal(|ui| {
+                    ui.label(caps(format!("{}  {}", if *open { "▾" } else { "▸" }, title)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(medium(summary).color(p.text)).truncate());
+                    });
+                })
+                .response
+                .interact(egui::Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if resp.clicked() {
+                *open = !*open;
+            }
+            if *open {
+                ui.add_space(6.0);
+                add(ui);
+            }
+        });
+}
+
 /// Kartu bersection dengan tinggi tetap; isi menggulir di dalam kartu.
 pub fn fixed_section<R>(
     ui: &mut egui::Ui,

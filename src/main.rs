@@ -27,6 +27,7 @@ mod explain;
 mod explorer;
 mod features;
 mod gpu;
+mod koleksi;
 mod movelist;
 mod online;
 mod openings;

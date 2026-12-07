@@ -50,6 +50,8 @@ pub struct Settings {
     pub premove: bool,
     /// Engine melangkah cepat (batas ms) walau partai memakai jam
     pub engine_fast: bool,
+    /// Lawan memilih pembukaan bervariasi dari buku (bukan selalu langkah terbaik engine)
+    pub opp_varied: bool,
     pub free_multipv: u32,
     pub free_depth: u32,
     pub show_badges: bool,
@@ -132,6 +134,7 @@ impl Default for Settings {
             tc_increment: 0,
             premove: true,
             engine_fast: true,
+            opp_varied: true,
             free_multipv: 5,
             free_depth: 0,
             show_badges: true,
@@ -896,6 +899,8 @@ pub struct App {
     pub ctx: egui::Context,
     /// Respon engine yang ditujukan ke bagian tertentu dicocokkan lewat id permintaan.
     pub pending_live: Vec<(u64, LiveTarget)>,
+    /// Pesan singkat di bawah layar (mis. "Disimpan ke Koleksi")
+    pub toast: Option<(String, std::time::Instant)>,
 }
 
 impl App {
@@ -934,6 +939,7 @@ impl App {
             new_profile_name: String::new(),
             show_profile_dialog: false,
             show_support: false,
+            toast: None,
             gpu: None,
             gpu_rx: None,
             support_tex: None,
@@ -1484,6 +1490,7 @@ impl eframe::App for App {
             Tab::Progress => self.ui_progress(ctx),
             Tab::Settings => self.ui_settings(ctx),
         }
+        self.show_toast(ctx);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -1495,6 +1502,37 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Tampilkan pesan singkat di bawah layar selama ±3 detik.
+    pub fn notify(&mut self, msg: impl Into<String>) {
+        self.toast = Some((msg.into(), std::time::Instant::now()));
+        self.ctx.request_repaint();
+    }
+
+    fn show_toast(&mut self, ctx: &egui::Context) {
+        let Some((msg, t)) = self.toast.clone() else { return };
+        let life = std::time::Duration::from_millis(3200);
+        if t.elapsed() > life {
+            self.toast = None;
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        let p = theme::pal();
+        egui::Area::new(egui::Id::new("toast"))
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -28.0))
+            .order(egui::Order::Foreground)
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(p.card)
+                    .stroke(egui::Stroke::new(1.0_f32, p.accent))
+                    .corner_radius(10.0)
+                    .inner_margin(egui::Margin::symmetric(16, 10))
+                    .show(ui, |ui| {
+                        ui.label(theme::medium(msg).color(p.text));
+                    });
+            });
+    }
+
     fn nav(&mut self, ui: &mut egui::Ui) {
         let compact = theme::nav_compact(ui.ctx());
         let p = theme::pal();

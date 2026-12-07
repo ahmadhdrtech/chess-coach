@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "note": "Kurikulum per rentang rating untuk Rapor dan Jalur belajar. Pembagian kelas mengikuti USCF (Kelas E 1000-1199 … Kelas A 1800-1999). Urutan topik endgame mengikuti Silman's Complete Endgame Course (bab per kelas rating); tingkat taktik mengikuti Steps Method (Brunia & van Wijgerden; rentang rating menurut Noel Studer). Target cp loss & blunder diturunkan dari kurva kalibrasi analisis 336 juta langkah blitz (85,6 cp/24,6% di 800-899; 29,2 cp/7,3% di 2800-2899). Target akurasi per fase dan jumlah kesalahan per partai ditetapkan Chess Coach sebagai aturan praktis (bukan dari sumber eksternal). Topik ditulis ulang dengan kata sendiri.",
+  "sources": [
+    "USCF rating classes (Class E 1000-1199, D 1200-1399, C 1400-1599, B 1600-1799, A 1800-1999)",
+    "Jeremy Silman, Silman's Complete Endgame Course (Siles Press, 2007) — materi dibagi per kelas rating",
+    "Rob Brunia & Cor van Wijgerden, Steps Method; rentang rating per Step menurut Noel Studer (lichess.org blog)",
+    "Analisis 336 juta langkah blitz 3+0 (chess.com blog 'Hunting for Context in 336 Million Blitz Moves')",
+    "K. Regan & G. Haworth, Intrinsic Chess Ratings (AAAI 2011)"
+  ],
+  "bands": [
+    {
+      "id": "b0", "min": 0, "max": 999, "label": "Pemula", "class": "di bawah Kelas E · Steps 1–2",
+      "focus": "Jangan menggantungkan buah dan lihat skakmat 1–2 langkah.",
+      "topics": {
+        "opening": "Prinsip: kuasai pusat, kembangkan Kuda & Gajah, rokade, jangan gerakkan buah yang sama dua kali.",
+        "tactics": "Buah menggantung, mat 1–2 langkah, garpu dan serangan ganda dasar.",
+        "strategy": "Tukar buah saat unggul materi; aktifkan buah yang belum bergerak.",
+        "endgame": "Mat dengan Ratu dan dengan Benteng; aturan kotak pion."
+      },
+      "targets": { "acpl": 90, "blunder_pct": 26, "opening_acc": 68, "middlegame_acc": 58, "endgame_acc": 60, "tactic_err": 3.2, "king_err": 0.9 },
+      "lessons": {
+        "opening": [],
+        "tactics": ["mg-pola-taktik/garpu-kuda"],
+        "strategy": ["mg-keputusan/kapan-rokade"],
+        "endgame": ["eg-dasar/kqk", "eg-dasar/krk", "eg-dasar/kotak"]
+      }
+    },
+    {
+      "id": "b1", "min": 1000, "max": 1199, "label": "Kelas E", "class": "Kelas E · Steps 2",
+      "focus": "Periksa ancaman lawan sebelum setiap langkah; kenali pola taktik dasar.",
+      "topics": {
+        "opening": "Satu pembukaan sebagai Putih dan satu jawaban untuk 1.e4 dan 1.d4, 6–8 langkah, beserta idenya.",
+        "tactics": "Paku, tusuk sate, serangan tersingkap; mat baris belakang.",
+        "strategy": "Buah aktif lawan buah pasif; kapan rokade.",
+        "endgame": "Oposisi dasar; Raja di depan pion."
+      },
+      "targets": { "acpl": 79, "blunder_pct": 23, "opening_acc": 73, "middlegame_acc": 63, "endgame_acc": 64, "tactic_err": 2.4, "king_err": 0.7 },
+      "lessons": {
+        "opening": [],
+        "tactics": ["mg-pola-taktik/garpu-kuda", "mg-pola-taktik/skak-ganda", "mg-pola-taktik/baris-belakang"],
+        "strategy": ["mg-keputusan/kapan-rokade"],
+        "endgame": ["eg-dasar/oposisi", "eg-lanjutan/petak-kunci"]
+      }
+    },
+    {
+      "id": "b2", "min": 1200, "max": 1399, "label": "Kelas D", "class": "Kelas D · Steps 3",
+      "focus": "Bertahan dari ancaman dan hitung kombinasi 2–3 langkah.",
+      "topics": {
+        "opening": "Repertoar 10–12 langkah dengan rencana tiap pembukaan.",
+        "tactics": "Kombinasi 2–3 langkah; bertahan dari ancaman sebelum menyerang.",
+        "strategy": "Struktur pion: pion lemah, terisolasi, ganda; kolom terbuka untuk Benteng.",
+        "endgame": "Oposisi lanjutan; buah minor lawan pion; Ratu lawan pion."
+      },
+      "targets": { "acpl": 71, "blunder_pct": 21, "opening_acc": 77, "middlegame_acc": 67, "endgame_acc": 68, "tactic_err": 1.8, "king_err": 0.5 },
+      "lessons": {
+        "opening": [],
+        "tactics": ["mg-pola-taktik/skak-ganda", "mg-pola-taktik/baris-belakang"],
+        "strategy": ["mg-keputusan/arah-serangan", "mg-pola-taktik/file-terbuka"],
+        "endgame": ["eg-lanjutan/petak-kunci", "eg-lanjutan/ratu-vs-pion", "eg-lanjutan/terobosan-pion"]
+      }
+    },
+    {
+      "id": "b3", "min": 1400, "max": 1599, "label": "Kelas C", "class": "Kelas C · Steps 4",
+      "focus": "Langkah kandidat dan transisi pembukaan → middlegame.",
+      "topics": {
+        "opening": "Transisi ke middlegame: kapan keluar dari teori dan rencana apa yang mengikuti.",
+        "tactics": "Bandingkan beberapa langkah kandidat; taktik saat bertahan.",
+        "strategy": "Pos kuat Kuda, Gajah buruk, kolom terbuka, IQP.",
+        "endgame": "Lucena dan Philidor; endgame buah minor."
+      },
+      "targets": { "acpl": 64, "blunder_pct": 19, "opening_acc": 81, "middlegame_acc": 71, "endgame_acc": 72, "tactic_err": 1.3, "king_err": 0.4 },
+      "lessons": {
+        "opening": [],
+        "tactics": ["mg-keputusan/greek-gift"],
+        "strategy": ["mg-keputusan/iqp", "mg-pola-taktik/file-terbuka"],
+        "endgame": ["eg-dasar/lucena", "eg-dasar/philidor"]
+      }
+    },
+    {
+      "id": "b4", "min": 1600, "max": 1799, "label": "Kelas B", "class": "Kelas B · Steps 5",
+      "focus": "Rencana dari struktur pion dan variasi paksa 3–4 langkah.",
+      "topics": {
+        "opening": "Variasi utama dan jebakan umum di repertoarmu.",
+        "tactics": "Variasi paksa 3–4 langkah; korban klasik (Bxh7+).",
+        "strategy": "Rencana dari struktur: Carlsbad, serangan minoritas, rantai pion.",
+        "endgame": "Gajah beda warna; Benteng aktif; Gajah salah warna."
+      },
+      "targets": { "acpl": 57, "blunder_pct": 17, "opening_acc": 84, "middlegame_acc": 75, "endgame_acc": 76, "tactic_err": 0.9, "king_err": 0.3 },
+      "lessons": {
+        "opening": [],
+        "tactics": ["mg-keputusan/greek-gift"],
+        "strategy": ["mg-keputusan/carlsbad", "mg-keputusan/arah-serangan"],
+        "endgame": ["eg-lanjutan/gajah-salah-warna", "eg-dasar/philidor"]
+      }
+    },
+    {
+      "id": "b5", "min": 1800, "max": 1999, "label": "Kelas A", "class": "Kelas A · Steps 6",
+      "focus": "Profilaksis dan teknik endgame yang rapi.",
+      "topics": {
+        "opening": "Repertoar yang dalam; persiapan terhadap lawan tertentu.",
+        "tactics": "Kombinasi tingkat lanjut tanpa petunjuk tema.",
+        "strategy": "Profilaksis; memilih pertukaran yang tepat.",
+        "endgame": "Benteng + pion yang kompleks; mat dua Gajah."
+      },
+      "targets": { "acpl": 51, "blunder_pct": 16, "opening_acc": 87, "middlegame_acc": 79, "endgame_acc": 80, "tactic_err": 0.6, "king_err": 0.2 },
+      "lessons": {
+        "opening": [],
+        "tactics": [],
+        "strategy": ["mg-keputusan/carlsbad"],
+        "endgame": ["eg-lanjutan/mat-dua-gajah", "eg-lanjutan/terobosan-pion"]
+      }
+    },
+    {
+      "id": "b6", "min": 2000, "max": 3000, "label": "Expert ke atas", "class": "Expert / Master",
+      "focus": "Spesialisasi: perdalam repertoar dan endgame teoretis.",
+      "topics": {
+        "opening": "Spesialisasi repertoar; ide baru di baris utama.",
+        "tactics": "Kalkulasi panjang di posisi tajam.",
+        "strategy": "Keseimbangan dinamis lawan statis.",
+        "endgame": "Endgame teoretis lanjutan."
+      },
+      "targets": { "acpl": 44, "blunder_pct": 14, "opening_acc": 90, "middlegame_acc": 83, "endgame_acc": 84, "tactic_err": 0.4, "king_err": 0.12 },
+      "lessons": { "opening": [], "tactics": [], "strategy": [], "endgame": [] }
+    }
+  ]
+}

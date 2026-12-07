@@ -126,6 +126,12 @@ pub struct BoardState {
     pub export_status: std::sync::Arc<std::sync::Mutex<String>>,
     /// Kartu bawah tab Analisis: 0 = Pelatih, 1 = Posisi, 2 = Alat
     pub side_tab: u8,
+    /// Baris engine (multipv) yang ujung variasinya sedang dibuka
+    pub ujung: Option<u32>,
+    /// Kunci variasi yang sudah tersimpan di Koleksi (untuk tanda ★)
+    pub saved_keys: std::collections::HashSet<String>,
+    /// Indeks "Koleksiku" untuk Jelajah; None = perlu dibangun ulang
+    pub koleksi_index: Option<crate::koleksi::Index>,
 }
 
 impl Default for BoardState {
@@ -168,6 +174,9 @@ impl Default for BoardState {
             game: None,
             export_status: Default::default(),
             side_tab: 0,
+            ujung: None,
+            saved_keys: Default::default(),
+            koleksi_index: None,
             coach: None,
             coach_node: usize::MAX,
             coach_start: 0,
@@ -200,6 +209,20 @@ impl BoardState {
         let mut n = Some(self.cur);
         while let Some(i) = n {
             out.push(self.nodes[i].pos.clone());
+            n = self.nodes[i].parent;
+        }
+        out.reverse();
+        out
+    }
+
+    /// Langkah (UCI) dari akar pohon sampai posisi sekarang.
+    pub fn path_ucis(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut n = Some(self.cur);
+        while let Some(i) = n {
+            if let Some(m) = &self.nodes[i].mv {
+                out.push(features::move_to_uci(m));
+            }
             n = self.nodes[i].parent;
         }
         out.reverse();
@@ -1432,7 +1455,7 @@ impl App {
         } else if !self.board.engine_on {
             "mati".to_string()
         } else {
-            format!("d{}{}", self.board.depth, if self.board.done { "" } else { "…" })
+            format!("d{}{}", self.board.depth, if self.board.done { " ✓" } else { " ·" })
         };
         let mut play_line: Option<(Vec<String>, usize)> = None;
         let mut changed = false;
@@ -1544,9 +1567,12 @@ impl App {
             || self.board.coach_pending.is_some()
             || (self.board.hint.active_for(&pos) && self.board.hint.stage > 0)
             || self.board.in_follow("hint");
-        let reserve = if focus { 360.0 } else { 270.0 };
-        let rows_fit = (((ui.available_height() - reserve) / 24.0).floor() as usize).clamp(if focus { 3 } else { 4 }, 10);
+        // Tab Engine butuh ruang lebih (baris engine + ujung variasi)
+        let engine_tab = self.board.side_tab == 3 && !focus;
+        let reserve = if focus { 360.0 } else if engine_tab { 420.0 } else { 270.0 };
         let rows = tree_rows(&self.board);
+        let min_rows = if focus || engine_tab { 3 } else { 4 };
+        let rows_fit = (((ui.available_height() - reserve) / 24.0).floor() as usize).clamp(min_rows, 10);
         let goto = crate::movelist::show(ui, "analysis", &rows, Some(self.board.cur), crate::movelist::height_for(rows_fit));
         if let Some(n) = goto {
             self.board.cur = n;
@@ -1583,21 +1609,93 @@ impl App {
     }
 
     /// Tab Engine: semua baris MultiPV, setiap langkah bisa diklik untuk dimainkan.
+    /// Muat ulang tanda ★ dan indeks Koleksiku bila koleksi berubah.
+    pub fn ensure_koleksi(&mut self) {
+        if self.board.koleksi_index.is_some() {
+            return;
+        }
+        let lines = self.db.as_ref().map(crate::koleksi::list).unwrap_or_default();
+        self.board.saved_keys = lines.iter().map(|l| l.key()).collect();
+        self.board.koleksi_index = Some(crate::koleksi::Index::build(&lines));
+    }
+
+    /// Simpan baris engine (atau posisi saat ini bila `pv` kosong) ke Koleksi.
+    fn save_to_koleksi(&mut self, pv: &[String], score: Option<crate::engine::Score>, depth: u32, kind: crate::koleksi::Kind) -> bool {
+        let Some(db) = self.db.as_ref() else {
+            self.notify("Database belum terbuka — tidak bisa menyimpan.");
+            return false;
+        };
+        let start = self.board.nodes[0].pos.clone();
+        let prefix = self.board.path_ucis();
+        let root = self.board.pos().clone();
+        let positions = self.board.history();
+        let l = crate::koleksi::SavedLine {
+            id: 0,
+            folder: crate::koleksi::default_folder(&start, &prefix),
+            title: crate::koleksi::default_title(&root, pv, &positions),
+            start_fen: features::fen_of(&start),
+            prefix,
+            moves: pv.to_vec(),
+            side: if kind == crate::koleksi::Kind::Point { Some(root.turn()) } else { None },
+            kind,
+            score,
+            depth,
+            engine: if self.engine_name.is_empty() { "Stockfish".into() } else { self.engine_name.clone() },
+            note: String::new(),
+            created: String::new(),
+            practiced: 0,
+            streak: 0,
+            due: String::new(),
+        };
+        match crate::koleksi::save(db, &l) {
+            Ok(_) => {
+                self.board.koleksi_index = None;
+                true
+            }
+            Err(e) => {
+                self.notify(format!("Gagal menyimpan: {}", e));
+                false
+            }
+        }
+    }
+
     fn engine_lines(&mut self, ui: &mut egui::Ui, pos: &Chess, training_here: bool, engine_on: bool) {
         if training_here {
             theme::empty_state(ui, "🎯", "Mode latihan", "Baris engine disembunyikan sampai kamu menemukan langkahnya atau membuka jawaban.");
             return;
         }
+        self.ensure_koleksi();
+        let pal = theme::pal();
+        // Aksi untuk posisi ini
+        let mut save_all = false;
+        let mut save_point = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            save_all = ui
+                .add_enabled(!self.board.lines.is_empty(), egui::Button::new(theme::medium(format!("☆ Simpan {} variasi", self.board.lines.len().max(1)))))
+                .on_hover_text("Simpan semua baris engine beserta evaluasi & kedalamannya ke Koleksi")
+                .clicked();
+            save_point = ui
+                .button(theme::medium("⚑ Titik latihan"))
+                .on_hover_text("Simpan posisi ini sebagai titik latihan: bisa dimainkan melawan engine dari halaman Main")
+                .clicked();
+        });
+        ui.add_space(6.0);
         if self.board.lines.is_empty() {
             theme::empty_state(ui, "⚙", if engine_on { "Menghitung…" } else { "Engine mati" }, "");
-            return;
         }
         let mut play_line: Option<(Vec<String>, usize)> = None;
-        for l in &self.board.lines {
+        let mut save_one: Option<usize> = None;
+        let mut toggle: Option<u32> = None;
+        let lines = self.board.lines.clone();
+        for (i, l) in lines.iter().enumerate() {
             let sans = features::pv_to_san(pos, &l.pv, 12);
+            let saved = self.board.saved_keys.contains(&crate::koleksi::line_key(pos, &l.pv));
+            let open = self.board.ujung == Some(l.multipv);
             ui.horizontal_top(|ui| {
                 theme::eval_chip(ui, &l.score.display(), win_pct_white(l.score) >= 50.0);
-                ui.horizontal_wrapped(|ui| {
+                let w = (ui.available_width() - 58.0).max(80.0);
+                ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true), |ui| {
                     ui.spacing_mut().item_spacing.x = 5.0;
                     let mut num = pos.fullmoves().get();
                     let mut turn = pos.turn();
@@ -1622,9 +1720,67 @@ impl App {
                         }
                         turn = turn.other();
                     }
+                    if l.pv.len() > sans.len() {
+                        ui.label(theme::small(format!("+{}", l.pv.len() - sans.len())));
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    if theme::icon_button(ui, if open { "▴" } else { "▾" }, "Lihat posisi di ujung variasi", 24.0).clicked() {
+                        toggle = Some(l.multipv);
+                    }
+                    let star = if saved { RichText::new("★").color(pal.warn) } else { RichText::new("☆") };
+                    if ui
+                        .add_enabled(!saved, egui::Button::new(star.size(14.0)).frame(false))
+                        .on_hover_text(if saved { "Sudah ada di Koleksi" } else { "Simpan variasi ini ke Koleksi" })
+                        .on_disabled_hover_text("Sudah ada di Koleksi")
+                        .clicked()
+                    {
+                        save_one = Some(i);
+                    }
                 });
             });
+            if open {
+                self.ujung_card(ui, pos, l, &mut play_line, &mut save_one, i, saved);
+            }
             ui.add_space(4.0);
+            ui.separator();
+        }
+        if let Some(m) = toggle {
+            self.board.ujung = if self.board.ujung == Some(m) { None } else { Some(m) };
+        }
+        let mut n_saved = 0;
+        if save_all {
+            for l in &lines {
+                if !self.board.saved_keys.contains(&crate::koleksi::line_key(pos, &l.pv))
+                    && self.save_to_koleksi(&l.pv, Some(l.score), l.depth, crate::koleksi::Kind::Line)
+                {
+                    n_saved += 1;
+                }
+            }
+        }
+        if let Some(i) = save_one {
+            if let Some(l) = lines.get(i) {
+                if self.save_to_koleksi(&l.pv, Some(l.score), l.depth, crate::koleksi::Kind::Line) {
+                    n_saved += 1;
+                }
+            }
+        }
+        if n_saved > 0 {
+            let folder = crate::koleksi::default_folder(&self.board.nodes[0].pos.clone(), &self.board.path_ucis());
+            self.notify(format!("★ {} variasi disimpan ke Koleksi › {}", n_saved, folder));
+        } else if save_all {
+            self.notify("Semua variasi ini sudah ada di Koleksi.");
+        }
+        if save_point {
+            let first = lines.first().cloned();
+            let (pv, sc, d) = match &first {
+                Some(l) => (l.pv.clone(), Some(l.score), l.depth),
+                None => (vec![], None, 0),
+            };
+            if self.save_to_koleksi(&pv, sc, d, crate::koleksi::Kind::Point) {
+                self.notify("⚑ Titik latihan disimpan. Mainkan dari halaman Main › Mulai dari.");
+            }
         }
         if let Some((pv, n)) = play_line {
             for u in pv.iter().take(n) {
@@ -1635,6 +1791,67 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Kartu ujung variasi: papan kecil posisi akhir + penjelasan + aksi.
+    #[allow(clippy::too_many_arguments)]
+    fn ujung_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        pos: &Chess,
+        l: &PvLine,
+        play_line: &mut Option<(Vec<String>, usize)>,
+        save_one: &mut Option<usize>,
+        i: usize,
+        saved: bool,
+    ) {
+        let pal = theme::pal();
+        let (end, n) = crate::koleksi::play_ucis(pos.clone(), &l.pv);
+        let last = if n > 0 {
+            let (before, _) = crate::koleksi::play_ucis(pos.clone(), &l.pv[..n - 1]);
+            features::uci_to_move(&before, &l.pv[n - 1])
+                .map(|m| crate::explain::numbered(&before, &shakmaty::san::San::from_move(&before, &m).to_string()))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        egui::Frame::new()
+            .fill(pal.sunken)
+            .corner_radius(8.0)
+            .inner_margin(egui::Margin::same(8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_top(|ui| {
+                    let side = 132.0_f32.min(ui.available_width() * 0.42);
+                    let view = BoardView {
+                        id: "ujung",
+                        flipped: self.board.flipped,
+                        max_size: side,
+                        ..Default::default()
+                    };
+                    view.show_pos(ui, &end);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.label(theme::caps(format!("Ujung variasi · {} langkah", n)));
+                        if !last.is_empty() {
+                            ui.label(theme::small(format!("setelah {}", last)));
+                        }
+                        ui.label(theme::bold(format!("{} · kedalaman {}", l.score.display(), l.depth)));
+                        for t in crate::koleksi::describe_end(&end, Some(l.score)) {
+                            ui.label(theme::small(t));
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("▶ Telusuri sampai ujung").on_hover_text("Mainkan seluruh variasi di papan; engine lalu menganalisis posisi ujungnya").clicked() {
+                        *play_line = Some((l.pv.clone(), l.pv.len()));
+                    }
+                    if !saved && ui.button("☆ Simpan").clicked() {
+                        *save_one = Some(i);
+                    }
+                });
+            });
     }
 
     /// Tab Posisi: komentar otomatis (ancaman, peluang, strategi) + ide pembukaan.
@@ -2785,6 +3002,104 @@ impl App {
 
     /// Statistik partai: Master / Lichess / Pemain Lichess (online) dan Partai saya (arsip lokal).
     /// Hasil dimuat otomatis setiap kali posisi berubah dan disimpan, jadi kembali ke posisi lama tampil seketika.
+    /// Sumber Jelajah "Koleksiku": pohon dari variasi yang disimpan.
+    fn koleksi_explorer(&mut self, ui: &mut egui::Ui, pos: &Chess) -> Option<String> {
+        self.ensure_koleksi();
+        let pal = theme::pal();
+        let mut play = None;
+        let mut explore: Option<i64> = None;
+        let mut remove: Option<i64> = None;
+        let Some(idx) = self.board.koleksi_index.as_ref() else { return None };
+        if idx.lines == 0 {
+            theme::empty_state(ui, "☆", "Koleksi masih kosong", "Di tab Analisis › Engine, tekan ☆ pada baris engine untuk menyimpan variasinya di sini.");
+            return None;
+        }
+        let kids = idx.children(pos);
+        if kids.is_empty() {
+            ui.label(theme::small(format!("Tidak ada variasi tersimpan yang melewati posisi ini ({} variasi di Koleksi).", idx.lines)));
+        } else {
+            ui.horizontal(|ui| {
+                theme::cell(ui, 70.0, theme::caps("Langkah"));
+                theme::cell(ui, 64.0, theme::caps("Variasi"));
+                theme::cell(ui, 70.0, theme::caps("Ujung"));
+                ui.label(theme::caps("Judul"));
+            });
+            for k in &kids {
+                let r = ui.horizontal(|ui| {
+                    let r = theme::cell(ui, 70.0, theme::bold(crate::explain::numbered(pos, &k.san)));
+                    theme::cell(ui, 64.0, theme::sub(format!("{}", k.count)));
+                    let ev = k
+                        .avg_cp()
+                        .map(|c| format!("{:+.2}", c as f64 / 100.0))
+                        .unwrap_or_else(|| "–".into());
+                    theme::cell(ui, 70.0, theme::sub(ev));
+                    ui.add(egui::Label::new(theme::small(k.titles.join(" · "))).truncate());
+                    r
+                });
+                if r.inner.interact(egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                    || r.response.interact(egui::Sense::click()).clicked()
+                {
+                    play = Some(k.uci.clone());
+                }
+            }
+        }
+        let here = idx.starting_here(pos);
+        if !here.is_empty() {
+            ui.add_space(8.0);
+            ui.label(theme::caps(format!("Disimpan dari posisi ini · {}", here.len())));
+            for id in here {
+                let Some(l) = idx.by_id.get(&id) else { continue };
+                egui::Frame::new().fill(pal.sunken).corner_radius(8.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        if let Some(s) = l.score {
+                            theme::eval_chip(ui, &s.display(), win_pct_white(s) >= 50.0);
+                        }
+                        ui.add(egui::Label::new(theme::medium(&l.title)).truncate());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if theme::icon_button(ui, "🗑", "Hapus dari Koleksi", 22.0).clicked() {
+                                remove = Some(id);
+                            }
+                            if ui.button("▶ Telusuri").clicked() {
+                                explore = Some(id);
+                            }
+                        });
+                    });
+                    if !l.moves.is_empty() {
+                        ui.label(theme::small(l.line_text(16)));
+                    }
+                    let mut meta = vec![l.folder.clone()];
+                    if l.depth > 0 {
+                        meta.push(format!("d{} {}", l.depth, l.engine));
+                    }
+                    if l.kind == crate::koleksi::Kind::Point {
+                        meta.push("titik latihan".into());
+                    }
+                    ui.label(theme::small(meta.join(" · ")).color(theme::muted()));
+                });
+                ui.add_space(4.0);
+            }
+        }
+        if let Some(id) = explore {
+            let moves = self.board.koleksi_index.as_ref().and_then(|i| i.by_id.get(&id)).map(|l| l.moves.clone()).unwrap_or_default();
+            for u in &moves {
+                let p = self.board.pos().clone();
+                match features::uci_to_move(&p, u) {
+                    Some(m) => self.board.play(m),
+                    None => break,
+                }
+            }
+        }
+        if let Some(id) = remove {
+            if let Some(db) = self.db.as_ref() {
+                crate::koleksi::delete(db, id);
+            }
+            self.board.koleksi_index = None;
+            self.notify("Variasi dihapus dari Koleksi.");
+        }
+        play
+    }
+
     fn explorer_section(&mut self, ui: &mut egui::Ui, pos: &Chess) {
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
@@ -2808,6 +3123,11 @@ impl App {
                     "local",
                     "Partai saya",
                     "Partai di arsipmu sendiri — tanpa internet & tanpa token",
+                ),
+                (
+                    "koleksi",
+                    "Koleksiku",
+                    "Variasi engine dan titik latihan yang kamu simpan",
                 ),
             ] {
                 if ui
@@ -2890,7 +3210,9 @@ impl App {
         }
 
         let mut play: Option<String> = None;
-        if db == "local" {
+        if db == "koleksi" {
+            play = self.koleksi_explorer(ui, pos);
+        } else if db == "local" {
             // Indeks lokal: dibangun ulang bila arsip bertambah/berkurang atau sisi berubah
             let count = self.db.as_ref().map(|d| d.game_count()).unwrap_or(0);
             let side = self.settings.explorer_side;

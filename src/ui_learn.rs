@@ -23,7 +23,9 @@ use crate::ui_board::{build_coach, show_coach, CoachView};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Section {
+    /// Jalur belajar terarah (bawaan)
     #[default]
+    Path,
     Openings,
     Courses,
     Drill,
@@ -170,6 +172,7 @@ impl App {
                     ui,
                     &mut s,
                     &[
+                        (Section::Path, "◎  Jalur"),
                         (Section::Openings, "📖  Pembukaan"),
                         (Section::Courses, "♞  Middlegame & Endgame"),
                         (Section::Drill, &drill),
@@ -178,6 +181,7 @@ impl App {
                 self.learn.section = s;
             });
         match self.learn.section {
+            Section::Path => self.ui_jalur(ctx),
             Section::Drill => self.ui_drill(ctx),
             Section::Openings => self.learn_openings(ctx),
             Section::Courses => self.learn_courses(ctx),

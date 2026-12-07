@@ -44,6 +44,7 @@ mod ui_drill;
 mod ui_learn;
 mod ui_play;
 mod ui_progress;
+mod ui_jalur;
 mod ui_rapor;
 mod xp;
 mod ui_settings;

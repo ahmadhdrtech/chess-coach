@@ -218,6 +218,7 @@ impl Db {
             )
             .map_err(|e| e.to_string())?;
         crate::koleksi::init(self);
+        crate::xp::init(self);
         Ok(())
     }
 

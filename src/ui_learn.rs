@@ -62,6 +62,16 @@ pub struct LearnState {
     // Papan
     pub selected: Option<Square>,
     pub flipped: bool,
+    // XP langkah "temukan": kunci langkah, jumlah salah, jawaban dibuka, sudah diberi XP
+    pub xp_key: String,
+    pub xp_tries: u32,
+    pub xp_hint: bool,
+    pub xp_done: bool,
+    pub xp_judged: Option<String>,
+    /// Petak/langkah yang disorot dari teks pelajaran (hover/klik pada notasi)
+    pub text_hl: Vec<Square>,
+    pub text_arrow: Option<(Square, Square)>,
+    pub text_pin: bool,
 }
 
 impl LearnState {
@@ -694,8 +704,61 @@ impl App {
     // ------------------------------------------------------------------
     // Kursus middlegame & endgame
     // ------------------------------------------------------------------
+    /// XP langkah "temukan": benar tanpa bantuan 10, benar setelah salah 6 (memperbaiki),
+    /// jawaban dibuka 0. Sekali per langkah pelajaran.
+    fn learn_xp_tick(&mut self, key: String, is_find: bool) {
+        if self.learn.xp_key != key {
+            self.learn.xp_key = key;
+            self.learn.xp_tries = 0;
+            self.learn.xp_hint = false;
+            self.learn.xp_done = false;
+            self.learn.xp_judged = None;
+        }
+        if !is_find || self.learn.xp_done {
+            return;
+        }
+        match self.learn.find_ok {
+            Some(false) if self.learn.explain_req.is_none() && self.learn.xp_judged != self.learn.user_move => {
+                if self.learn.user_move.as_deref() == Some("") {
+                    self.learn.xp_hint = true;
+                } else {
+                    self.learn.xp_tries += 1;
+                }
+                self.learn.xp_judged = self.learn.user_move.clone();
+            }
+            Some(true) => {
+                self.learn.xp_done = true;
+                let k = format!("step:{}", self.learn.xp_key);
+                if self.learn.xp_hint {
+                    // tanpa hadiah: jawabannya sudah dibuka
+                } else if self.learn.xp_tries == 0 {
+                    self.gain(10, "langkah pelajaran benar", &k);
+                } else {
+                    self.gain(6, "berhasil memperbaiki setelah salah", &k);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn learn_courses(&mut self, ctx: &egui::Context) {
         let cont = content::content();
+        if let (Some(c), Some(l)) = (self.learn.course, self.learn.lesson) {
+            let key = format!("{}:{}:{}", c, l, self.learn.step);
+            let key = cont
+                .courses
+                .get(c)
+                .and_then(|co| co.lessons.get(l).map(|le| format!("{}/{}/{}", co.id, le.id, self.learn.step)))
+                .unwrap_or(key);
+            let is_find = cont
+                .courses
+                .get(c)
+                .and_then(|co| co.lessons.get(l))
+                .and_then(|le| le.steps.get(self.learn.step))
+                .map(|s| s.kind == "find")
+                .unwrap_or(false);
+            self.learn_xp_tick(key, is_find);
+        }
         let step: Option<&Step> = self
             .learn
             .course
@@ -1196,6 +1259,7 @@ impl App {
                 if let Some(db) = &self.db {
                     db.mark_lesson(&key);
                 }
+                self.gain(20, "pelajaran tuntas", &format!("lesson:{}", key));
                 self.learn.done_loaded = false;
                 self.progress.dirty = true;
                 // ke pelajaran berikutnya bila ada

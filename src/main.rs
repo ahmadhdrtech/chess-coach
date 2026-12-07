@@ -45,6 +45,7 @@ mod ui_learn;
 mod ui_play;
 mod ui_progress;
 mod ui_rapor;
+mod xp;
 mod ui_settings;
 mod ui_stats;
 

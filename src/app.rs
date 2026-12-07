@@ -904,6 +904,8 @@ pub struct App {
     pub pending_live: Vec<(u64, LiveTarget)>,
     /// Pesan singkat di bawah layar (mis. "Disimpan ke Koleksi")
     pub toast: Option<(String, std::time::Instant)>,
+    /// Ringkasan XP (diperbarui setiap kali XP bertambah atau profil berganti)
+    pub xp: Option<crate::xp::Snapshot>,
 }
 
 impl App {
@@ -944,6 +946,7 @@ impl App {
             show_profile_dialog: false,
             show_support: false,
             toast: None,
+            xp: None,
             gpu: None,
             gpu_rx: None,
             support_tex: None,
@@ -974,6 +977,10 @@ impl App {
         self.drill = Default::default();
         self.archive = Default::default();
         self.progress = Default::default();
+        self.rapor = Default::default();
+        self.xp = None;
+        self.board.koleksi_index = None;
+        self.play.koleksi = None;
         self.learn.done_loaded = false;
         self.board.game = None;
         self.job_log.clear();
@@ -1103,9 +1110,7 @@ impl App {
                     if self.drill.coach.on_explain(id, &lines) {
                         let thr = self.settings.thresholds.inaccuracy;
                         if let Some((mid, ok)) = self.drill.after_coach(thr) {
-                            if let Some(db) = &self.db {
-                                let _ = db.record_drill(mid, ok);
-                            }
+                            self.drill_result(mid, ok);
                             self.stats.dirty = true;
                         }
                     } else if !self.board.hint.on_explain(id, &lines) {
@@ -1128,9 +1133,7 @@ impl App {
                         Some(LiveTarget::DrillCheck) => {
                             let thr = self.settings.thresholds.inaccuracy;
                             if let Some((mid, ok)) = self.drill.on_check(id, lines, thr) {
-                                if let Some(db) = &self.db {
-                                    let _ = db.record_drill(mid, ok);
-                                }
+                                self.drill_result(mid, ok);
                                 self.stats.dirty = true;
                             }
                         }
@@ -1160,10 +1163,16 @@ impl App {
             }
         }
         for (id, a) in new_results {
+            let mut saved = false;
             if let Some(db) = self.db.as_mut() {
                 if let Err(e) = db.save_review(id, &a) {
                     self.job_log.push(format!("Gagal menyimpan review: {}", e));
+                } else {
+                    saved = true;
                 }
+            }
+            if saved && a.user_color.is_some() {
+                self.gain(15, "partai direview", &format!("review:{}", id));
             }
             let acc = match a.user_color {
                 Some(Color::White) => a.accuracy_white,
@@ -1519,6 +1528,39 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Beri XP untuk bukti belajar (dengan kunci anti-ganda), lalu beri tahu pengguna.
+    pub fn gain(&mut self, amount: i64, reason: &str, key: &str) {
+        let Some(db) = self.db.as_ref() else { return };
+        let before = crate::xp::snapshot(db);
+        let got = crate::xp::award(db, amount, reason, key);
+        if got <= 0 {
+            return;
+        }
+        let after = crate::xp::snapshot(db);
+        self.xp = Some(after);
+        let msg = if after.progress.promotions > before.progress.promotions {
+            format!("+{} XP · {} — Bidu PROMOSI! Siklus baru dimulai.", got, reason)
+        } else if after.progress.rank > before.progress.rank {
+            format!("+{} XP · {} — Bidu maju ke baris {}!", got, reason, after.progress.rank)
+        } else if before.today < crate::xp::DAILY_GOAL && after.today >= crate::xp::DAILY_GOAL {
+            format!("+{} XP · {} — target hari ini tercapai (streak {} hari)", got, reason, after.streak)
+        } else {
+            format!("+{} XP · {}", got, reason)
+        };
+        self.notify(msg);
+    }
+
+    /// Catat hasil drill + XP bila benar tanpa bantuan.
+    pub fn drill_result(&mut self, mid: i64, ok: bool) {
+        if let Some(db) = &self.db {
+            let _ = db.record_drill(mid, ok);
+        }
+        if ok {
+            let day = crate::koleksi::today();
+            self.gain(12, "kesalahan lama diperbaiki", &format!("drill:{}:{}", mid, day));
+        }
+    }
+
     /// Tampilkan pesan singkat di bawah layar selama ±3 detik.
     pub fn notify(&mut self, msg: impl Into<String>) {
         self.toast = Some((msg.into(), std::time::Instant::now()));
@@ -1548,6 +1590,78 @@ impl App {
                         ui.label(theme::medium(msg).color(p.text));
                     });
             });
+    }
+
+    /// Kartu kemajuan di navigasi: Bidu di papan (baris 2→8), XP hari ini, streak.
+    fn nav_progress(&mut self, ui: &mut egui::Ui, compact: bool) {
+        if self.xp.is_none() {
+            self.xp = self.db.as_ref().map(crate::xp::snapshot);
+        }
+        let Some(x) = self.xp else { return };
+        let p = theme::pal();
+        let mood = if x.today >= crate::xp::DAILY_GOAL {
+            crate::mascot::Mood::Bangga
+        } else if x.today > 0 {
+            crate::mascot::Mood::Senang
+        } else {
+            crate::mascot::Mood::Bertekad
+        };
+        let tip = format!(
+            "Bidu di baris {} dari 8 · {} XP total{}\nHari ini {} / {} XP · streak {} hari\nXP hanya dari bukti belajar: pelajaran, drill kesalahan, review partai, titik latihan.",
+            x.progress.rank,
+            x.total,
+            if x.progress.promotions > 0 { format!(" · {}× promosi", x.progress.promotions) } else { String::new() },
+            x.today,
+            crate::xp::DAILY_GOAL,
+            x.streak
+        );
+        if compact {
+            crate::mascot::show(ui, crate::mascot::Who::Bidu, mood, 40.0).on_hover_text(tip);
+            return;
+        }
+        let r = egui::Frame::new()
+            .fill(p.card)
+            .stroke(egui::Stroke::new(1.0_f32, p.border))
+            .corner_radius(10.0)
+            .inner_margin(egui::Margin::same(8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    crate::mascot::show(ui, crate::mascot::Who::Bidu, mood, 34.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(theme::bold(format!("Baris {} dari 8", x.progress.rank)));
+                        ui.label(theme::small(format!("{} XP · streak {} hari", x.total, x.streak)).size(11.0));
+                    });
+                });
+                ui.add_space(4.0);
+                // Papan kecil: petak 2..8, petak saat ini terisi sebagian
+                let w = ui.available_width();
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 7.0), egui::Sense::hover());
+                let cell = (rect.width() - 6.0 * 3.0) / 7.0;
+                for i in 0..7u8 {
+                    let r0 = egui::Rect::from_min_size(egui::pos2(rect.left() + i as f32 * (cell + 3.0), rect.top()), egui::vec2(cell, 7.0));
+                    let rank = i + 2;
+                    ui.painter().rect_filled(r0, 2.0, p.sunken);
+                    if rank < x.progress.rank {
+                        ui.painter().rect_filled(r0, 2.0, p.accent);
+                    } else if rank == x.progress.rank {
+                        let mut f = r0;
+                        f.set_width(cell * (x.progress.into as f32 / x.progress.need.max(1) as f32).clamp(0.08, 1.0));
+                        ui.painter().rect_filled(f, 2.0, p.warn);
+                    }
+                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(theme::small("Hari ini").size(11.0));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let col = if x.today >= crate::xp::DAILY_GOAL { p.accent } else { p.dim };
+                        ui.label(theme::small(format!("{} / {} XP", x.today, crate::xp::DAILY_GOAL)).size(11.0).color(col));
+                    });
+                });
+            })
+            .response;
+        r.on_hover_text(tip);
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
@@ -1584,7 +1698,9 @@ impl App {
                 self.settings.save();
             }
         }
-        ui.add_space(14.0);
+        ui.add_space(10.0);
+        self.nav_progress(ui, compact);
+        ui.add_space(10.0);
         if !compact {
             ui.label(theme::caps("Menu"));
             ui.add_space(2.0);

@@ -584,8 +584,13 @@ impl App {
             self.play.archived = true;
             if let (Some(id), Some(db)) = (self.play.practice_id, self.db.as_ref()) {
                 let lost = self.play.result_tag() == if self.play.user_color == Color::White { "0-1" } else { "1-0" };
-                crate::koleksi::record_practice(db, id, !lost && !self.play.resigned);
+                let ok = !lost && !self.play.resigned;
+                crate::koleksi::record_practice(db, id, ok);
                 self.play.koleksi = None;
+                if ok {
+                    let day = crate::koleksi::today();
+                    self.gain(15, "titik latihan dipertahankan", &format!("practice:{}:{}", id, day));
+                }
             }
             if !self.play.moves.is_empty() {
                 let name = self.settings.profile().name.clone();

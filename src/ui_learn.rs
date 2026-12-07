@@ -70,6 +70,12 @@ pub struct LearnState {
     pub xp_hint: bool,
     pub xp_done: bool,
     pub xp_judged: Option<String>,
+    // Penjelajah pembukaan (gaya lichess.org/opening)
+    pub ex_path: Vec<String>,
+    pub ex_ply: usize,
+    /// 0 = penjelajah, 1 = daftar nama
+    pub ex_mode: u8,
+    pub ex_local: Option<(usize, crate::explorer::LocalIndex)>,
     /// Petak/langkah yang disorot dari teks pelajaran (hover/klik pada notasi)
     pub text_hl: Vec<Square>,
     pub text_arrow: Option<(Square, Square)>,
@@ -192,6 +198,10 @@ impl App {
     // Pembukaan
     // ------------------------------------------------------------------
     fn learn_openings(&mut self, ctx: &egui::Context) {
+        if self.learn.opening.is_none() && self.learn.family.is_none() && self.learn.ex_mode == 0 {
+            self.learn_explorer(ctx);
+            return;
+        }
         let book = openings::book();
         // Posisi papan untuk varian terpilih
         let sel = self.learn.opening.and_then(|i| book.list.get(i));
@@ -326,7 +336,10 @@ impl App {
     }
 
     fn learn_family_list(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Pembukaan").size(20.0).strong());
+        if ui.button("← Penjelajah posisi").on_hover_text("Kembali belajar dari posisi & langkah").clicked() {
+            self.learn.ex_mode = 0;
+        }
+        ui.label(RichText::new("Daftar nama pembukaan").size(20.0).strong());
         ui.label(RichText::new("Database 3.800+ varian bernama (ECO A00–E99). ★ = ada penjelasan arah serangan, rencana, dan taktik.").small().color(theme::dim()));
         ui.add(
             egui::TextEdit::singleline(&mut self.learn.search)

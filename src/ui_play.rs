@@ -445,6 +445,11 @@ impl PlayState {
 }
 
 impl App {
+    /// Mulai partai sekarang dengan pengaturan `play` saat ini (dipakai dari halaman lain).
+    pub fn start_play_now(&mut self) {
+        self.new_game();
+    }
+
     fn new_game(&mut self) {
         let color = match self.play.side_choice {
             SideChoice::White => Color::White,

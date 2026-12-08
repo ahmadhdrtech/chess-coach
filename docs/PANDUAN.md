@@ -255,7 +255,26 @@ tekanan waktu (jika PGN berisi `[%clk]`).
 Installer dan versi portable resmi dibuat otomatis oleh GitHub Actions
 (`.github/workflows/build-windows.yml`): setiap push ke `main` menghasilkan artifact, dan setiap
 tag `v*` (mis. `v5.2.0`) diterbitkan di halaman *Releases*. Untuk membuat installer di komputer
-sendiri: pasang [NSIS](https://nsis.sourceforge.io) lalu jalankan `installer\buat-installer.bat`.
+sendiri: pasang [NSIS](https://nsis.sourceforge.io) lalu jalankan `installer\buat-installer.bat`
+setelah `build.bat`. Skrip ini membaca versi dari `Cargo.toml`, menolak bila `chess-coach.exe`
+belum di-build ulang, dan hanya membundel `engines\stockfish` (Lc0, file zip, atau engine lain di
+`engines\` tidak ikut — tambahkan lewat Pengaturan bila perlu).
+
+## Aplikasi tidak mau terbuka
+
+Chess Coach memakai OpenGL 2.0+ untuk menggambar jendela. Komputer tanpa driver grafis yang
+memadai — paling sering **mesin virtual tanpa akselerasi 3D** — hanya punya OpenGL 1.1, sehingga
+versi lama langsung tertutup tanpa pesan. Sejak v5.5.2:
+
+1. Bila OpenGL gagal, aplikasi otomatis membuka ulang dirinya dengan **renderer cadangan**
+   (wgpu: DirectX 12, termasuk adaptor perangkat lunak *Microsoft Basic Render Driver*/WARP).
+   Pilihan ini diingat di `%APPDATA%\ChessCoach\renderer.txt`; hapus file itu untuk kembali ke OpenGL.
+2. Bila kedua renderer gagal, muncul pesan galat. Rinciannya tercatat di
+   `%APPDATA%\ChessCoach\startup-log.txt` (termasuk *panic* bila aplikasi tertutup mendadak).
+3. Di VM: aktifkan *3D acceleration* (VirtualBox: Display → Enable 3D Acceleration, grafis
+   VBoxSVGA; VMware: Accelerate 3D graphics), atau pasang Guest Additions/VMware Tools.
+   Renderer perangkat lunak berjalan, tetapi lebih lambat.
+4. Memaksa renderer: jalankan dengan variabel lingkungan `CHESS_COACH_RENDERER=wgpu` atau `glow`.
 
 ## Impor massal dari terminal
 

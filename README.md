@@ -89,6 +89,11 @@ dalam Bahasa Indonesia.
 Update cukup dengan memasang versi baru — partai, review, dan progresmu tetap aman di
 `%APPDATA%\ChessCoach`.
 
+**Tidak mau terbuka (mis. di mesin virtual)?** Sejak v5.5.2 Chess Coach otomatis pindah ke renderer
+cadangan (DirectX 12/WARP) bila OpenGL 2.0 tidak tersedia. Bila tetap gagal, muncul pesan galat dan
+catatannya ada di `%APPDATA%\ChessCoach\startup-log.txt`. Di VirtualBox/VMware, aktifkan
+*3D acceleration* pada pengaturan display VM.
+
 ## Mulai cepat
 
 1. **Pengaturan → Pengguna**: isi username Chess.com/Lichess-mu agar warnamu dikenali saat impor.
@@ -150,7 +155,11 @@ cargo build --release
 ```
 
 Butuh Rust stabil (<https://rustup.rs>); di Windows juga Visual Studio Build Tools (C++). Installer
-dan versi portable dibuat otomatis oleh GitHub Actions untuk setiap tag `v*`.
+dan versi portable dibuat otomatis oleh GitHub Actions untuk setiap rilis.
+
+Membuat installer sendiri di Windows: jalankan `build.bat`, lalu `installer\buat-installer.bat`
+(butuh [NSIS](https://nsis.sourceforge.io)). Versi dibaca dari `Cargo.toml` dan hanya Stockfish
+(`engines\stockfish`) yang dibundel — engine lain di folder `engines\` tidak ikut.
 
 ## Dukung pengembangan
 

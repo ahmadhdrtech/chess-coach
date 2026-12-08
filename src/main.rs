@@ -287,6 +287,12 @@ fn main() -> eframe::Result<()> {
     if args.iter().any(|a| a == "--export") {
         std::process::exit(cli_export(&args));
     }
+    // Catat panic ke log + tampilkan pesan, karena aplikasi jendela tidak punya konsol
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log_startup(&format!("PANIC: {}", info));
+        default_hook(info);
+    }));
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Chess Coach")
         .with_inner_size([1440.0, 900.0])
@@ -306,16 +312,73 @@ fn main() -> eframe::Result<()> {
             height: pm.height(),
         });
     }
+    // Renderer: OpenGL (glow) dulu; bila gagal (mis. VM tanpa akselerasi 3D / OpenGL < 2.0),
+    // jalankan ulang dengan wgpu (DirectX 12 / Vulkan, termasuk adaptor perangkat lunak WARP).
+    let marker = app::data_dir().join("renderer.txt");
+    let forced = std::env::var("CHESS_COACH_RENDERER").ok();
+    let saved = std::fs::read_to_string(&marker).ok().map(|s| s.trim().to_string());
+    let use_wgpu = matches!(forced.as_deref().or(saved.as_deref()), Some("wgpu"));
     let options = eframe::NativeOptions {
         viewport,
+        renderer: if use_wgpu { eframe::Renderer::Wgpu } else { eframe::Renderer::Glow },
         ..Default::default()
     };
-    eframe::run_native(
+    let marker_c = marker.clone();
+    let res = eframe::run_native(
         "Chess Coach",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             setup_fonts(&cc.egui_ctx);
+            if use_wgpu {
+                // jendela berhasil dibuat dengan wgpu → langsung pakai wgpu di peluncuran berikutnya
+                let _ = std::fs::write(&marker_c, "wgpu");
+            }
             Ok(Box::new(app::App::new(cc)))
         }),
-    )
+    );
+    let Err(e) = &res else { return res };
+    let msg = format!("{}", e);
+    log_startup(&format!("Gagal memulai dengan renderer {}: {}", if use_wgpu { "wgpu" } else { "OpenGL" }, msg));
+    if forced.is_none() {
+        // Coba sekali lagi dengan renderer satunya, di proses baru (event loop winit tidak bisa dibuat
+        // dua kali dalam satu proses). Proses anak menampilkan pesan galatnya sendiri bila ikut gagal.
+        if use_wgpu {
+            let _ = std::fs::remove_file(&marker);
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Ok(st) = std::process::Command::new(exe)
+                .args(std::env::args().skip(1))
+                .env("CHESS_COACH_RENDERER", if use_wgpu { "glow" } else { "wgpu" })
+                .status()
+            {
+                std::process::exit(st.code().unwrap_or(1));
+            }
+        }
+    }
+    let log = app::data_dir().join("startup-log.txt");
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Chess Coach tidak bisa dibuka")
+        .set_description(format!(
+            "Jendela grafis gagal dibuat.\n\n{}\n\nPenyebab paling umum: driver grafis tidak mendukung OpenGL 2.0 maupun DirectX 12 \
+             (mis. mesin virtual tanpa akselerasi 3D). Aktifkan akselerasi 3D di pengaturan VM, atau perbarui driver grafis.\n\n\
+             Catatan lengkap: {}",
+            msg,
+            log.display()
+        ))
+        .show();
+    res
+}
+
+/// Catat galat saat memulai ke %APPDATA%\ChessCoach\startup-log.txt (aplikasi jendela tidak punya konsol).
+fn log_startup(line: &str) {
+    use std::io::Write;
+    let path = app::data_dir().join("startup-log.txt");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "[{}] v{} {}", t, env!("CARGO_PKG_VERSION"), line);
+    }
 }

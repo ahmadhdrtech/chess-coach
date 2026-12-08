@@ -1448,7 +1448,14 @@ impl eframe::App for App {
                     use eframe::glow::HasContext;
                     unsafe { (gl.get_parameter_string(eframe::glow::RENDERER), gl.get_parameter_string(eframe::glow::VERSION)) }
                 }
-                None => (String::new(), String::new()),
+                None => match frame.wgpu_render_state() {
+                    // renderer cadangan (wgpu): ambil nama adaptor dari wgpu
+                    Some(rs) => {
+                        let info = rs.adapter.get_info();
+                        (info.name.clone(), format!("{:?} {}", info.backend, info.driver_info))
+                    }
+                    None => (String::new(), String::new()),
+                },
             };
             self.start_gpu_detect(renderer, version, ctx);
         }

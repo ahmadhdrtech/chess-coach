@@ -231,7 +231,7 @@ impl App {
                         // Legenda panah
                         if done_anim && !step.arrows.is_empty() {
                             ui.horizontal_wrapped(|ui| {
-                                let mut leg = |ui: &mut egui::Ui, c: Color32, t: &str| {
+                                let leg = |ui: &mut egui::Ui, c: Color32, t: &str| {
                                     let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 6.0), egui::Sense::hover());
                                     ui.painter().rect_filled(r, 3.0, c);
                                     ui.label(theme::small(t));

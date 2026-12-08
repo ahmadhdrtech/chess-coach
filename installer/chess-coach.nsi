@@ -9,7 +9,7 @@ SetCompressor /SOLID lzma
 !define APPNAME     "Chess Coach"
 !define APPID       "ChessCoach"
 !ifndef VERSION
-  !define VERSION   "5.2.0"
+  !error "VERSION belum diisi. Jalankan lewat buat-installer.bat (membaca Cargo.toml) atau makensis /DVERSION=x.y.z"
 !endif
 !define PUBLISHER   "AhmadHdr Solutions"
 !define UNINSTKEY   "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
